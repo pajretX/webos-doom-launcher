@@ -871,37 +871,131 @@
       </button>
     </div>
 
-    <!-- VIEW 3: STORAGE USB / SMB (FAZA 1 & 2) -->
+    <!-- VIEW 3: STORAGE USB / SMB -->
     <div id="view-storage" class="hidden" style="height: 100%; min-height: 0; overflow-y: auto;">
-      <div class="bg-[#121622] border border-[#222838] rounded-2xl p-6 flex flex-col gap-4" style="min-height: 0;">
-        <div>
-          <h3 class="text-lg font-bold text-white mb-2 flex items-center">
-            <svg class="mr-2 flex-shrink-0" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg> <span data-i18n="stor_title">Zarządzanie Pamięcią: USB & Udział Sieciowy SMB</span>
-          </h3>
-          <p class="text-base text-gray-300 mb-6" data-i18n="stor_desc">Aktualnie launcher pracuje w trybie Twojej konfiguracji sieciowej (Unraid CIFS /media/developer/roms/doom). W kolejnych fazach rozwoju w tym miejscu pojawią się uniwersalne narzędzia:</p>
-
-          <div class="grid grid-cols-3 gap-4 text-sm">
-            <div class="bg-[#181e2e] border border-[#263047] p-4 rounded-xl">
-              <div class="font-bold text-emerald-400 text-sm mb-2" data-i18n="stor_c1_title">1. Aktywny Zasób Sieciowy</div>
-              <p class="text-gray-300 mb-2"><span data-i18n="stor_path_lbl">Ścieżka:</span> <code class="text-amber-300 font-mono">/media/developer/roms/doom</code></p>
-              <span class="inline-block px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" data-i18n="stor_mounted">Zamontowano poprawnie</span>
+      <div class="bg-[#121622] border border-[#222838] rounded-2xl p-5 flex flex-col gap-4" style="min-height: 0;">
+        
+        <!-- Header & Active Storage Indicator -->
+        <div class="flex items-center justify-between border-b border-[#222838] pb-3">
+          <div class="flex items-center">
+            <div class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 mr-3">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg>
             </div>
-
-            <div class="bg-[#181e2e] border border-[#263047] p-4 rounded-xl opacity-75">
-              <div class="font-bold text-cyan-400 text-sm mb-2" data-i18n="stor_c2_title">2. Pendrive USB + Test Zapisu (Faza 1)</div>
-              <p class="text-gray-300" data-i18n="stor_c2_desc">Automatyczne wykrywanie pamięci USB (/tmp/usb/*), test systemu plików (ostrzeżenie przy trybie tylko-do-odczytu) i przycisk bezpiecznego tworzenia drzewa folderów DOOM_LG/.</p>
+            <div>
+              <h3 class="text-base font-bold text-white uppercase tracking-wider" data-i18n="stor_title">Zarządzanie Pamięcią: Udział SMB & Nośnik USB</h3>
+              <p class="text-xs text-gray-400" data-i18n="stor_desc">Skonfiguruj udział sieciowy (NAS / PC) lub podłącz pamięć USB z folderem DOOM_LG.</p>
             </div>
-
-            <div class="bg-[#181e2e] border border-[#263047] p-4 rounded-xl opacity-75">
-              <div class="font-bold text-orange-400 text-sm mb-2" data-i18n="stor_c3_title">3. Dynamiczny Skaner & Rescan (Faza 2)</div>
-              <p class="text-gray-300" data-i18n="stor_c3_desc">Przycisk odświeżania plików na żywo oraz automatyczne wyszarzanie brakujących modów i niezgodnych WAD-ów (ExMx vs MAPxx).</p>
-            </div>
+          </div>
+          <div id="storage-status-badge" class="px-3 py-1 rounded-xl bg-[#181e2e] border border-[#263047] text-xs font-mono font-bold flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-yellow-400 animate-pulse"></span>
+            <span id="storage-status-text">Sprawdzanie stanu...</span>
           </div>
         </div>
 
-        <button type="button" onclick="setView('play')" tabindex="0" class="tv-focus w-64 py-3 rounded-xl bg-[#181e2e] border border-[#263047] text-white font-bold text-base" data-i18n="btn_back">
-          ← Wróć do wyboru gry
-        </button>
+        <!-- 2-Column Grid -->
+        <div class="grid grid-cols-2 gap-4">
+          
+          <!-- Column 1: Konfiguracja SMB -->
+          <div class="bg-[#181e2e] border border-[#263047] rounded-xl p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3 border-b border-[#263047] pb-2">
+                <span class="font-bold text-sm text-cyan-400 uppercase flex items-center">
+                  <span class="w-2 h-2 rounded-full bg-cyan-400 mr-2" style="box-shadow: 0 0 6px #22d3ee;"></span>
+                  <span data-i18n="stor_smb_box_title">Udział Sieciowy SMB / CIFS (NAS / PC)</span>
+                </span>
+                <span id="smb-mount-dot" class="text-[11px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400">ROZŁĄCZONY</span>
+              </div>
+
+              <!-- Form Inputs -->
+              <div class="grid grid-cols-2 gap-2.5 mb-3 text-xs">
+                <div>
+                  <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_host_lbl">Adres IP / Host:</label>
+                  <input id="smb-host" type="text" placeholder="192.168.1.72" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+                </div>
+                <div>
+                  <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_share_lbl">Nazwa Udziału (Share):</label>
+                  <input id="smb-share" type="text" placeholder="roms" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+                </div>
+                <div>
+                  <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_user_lbl">Użytkownik (Login):</label>
+                  <input id="smb-user" type="text" placeholder="xbmc" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+                </div>
+                <div>
+                  <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_pass_lbl">Hasło (Password):</label>
+                  <input id="smb-pass" type="password" placeholder="xbmc331" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+                </div>
+              </div>
+
+              <div class="mb-3 text-xs">
+                <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_subdir_lbl">Podkatalog z WAD-ami (opcjonalny):</label>
+                <input id="smb-subdir" type="text" placeholder="doom" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+              </div>
+
+              <!-- Status message -->
+              <div id="smb-status-msg" class="text-xs font-mono text-gray-400 p-2 rounded bg-[#0d111a] border border-[#263047] mb-3 min-h-[34px] flex items-center">
+                Wpisz parametry udziału SMB i zatwierdź przyciskiem.
+              </div>
+            </div>
+
+            <!-- Action buttons -->
+            <div class="flex items-center gap-2 pt-2 border-t border-[#263047]">
+              <button id="btn-smb-mount" type="button" onclick="saveAndMountSmb()" tabindex="0" class="tv-focus flex-1 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+                <span data-i18n="stor_btn_mount">Zapisz i Połącz</span>
+              </button>
+              <button id="btn-smb-unmount" type="button" onclick="unmountSmbAction()" tabindex="0" class="tv-focus-orange px-4 py-2 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-500/40 text-red-300 font-bold text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer">
+                <span data-i18n="stor_btn_unmount">Rozłącz</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Column 2: Pamięć USB & Wykryte Nośniki -->
+          <div class="bg-[#181e2e] border border-[#263047] rounded-xl p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3 border-b border-[#263047] pb-2">
+                <span class="font-bold text-sm text-emerald-400 uppercase flex items-center">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 mr-2" style="box-shadow: 0 0 6px #34d399;"></span>
+                  <span data-i18n="stor_usb_box_title">Pamięć USB (Pendrive / Dysk)</span>
+                </span>
+                <span id="usb-count-badge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400">SZUKANIE...</span>
+              </div>
+
+              <!-- USB Detected list or empty note -->
+              <div id="usb-devices-container" class="mb-3 space-y-2">
+                <div class="text-xs text-gray-400 italic p-3 rounded bg-[#0d111a] border border-[#263047]">
+                  Szukanie podłączonych nośników USB...
+                </div>
+              </div>
+
+              <div id="usb-init-status" class="text-xs font-mono text-gray-400 p-2 rounded bg-[#0d111a] border border-[#263047] mb-3 min-h-[34px] flex items-center">
+                Pendrive powinien zawierać katalog główny <b>DOOM_LG/</b>.
+              </div>
+            </div>
+
+            <!-- USB Action buttons -->
+            <div class="flex items-center gap-2 pt-2 border-t border-[#263047]">
+              <button id="btn-usb-refresh" type="button" onclick="refreshStorageStatus()" tabindex="0" class="tv-focus-cyan flex-1 py-2 rounded-lg bg-[#0d111a] hover:bg-[#1a233a] border border-cyan-500/40 text-cyan-300 font-bold text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                <span data-i18n="stor_btn_usb_refresh">Odśwież Nośniki USB</span>
+              </button>
+              <button id="btn-usb-init" type="button" onclick="initUsbFolderAction()" tabindex="0" class="tv-focus-emerald flex-1 py-2 rounded-lg bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 font-bold text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer">
+                <span data-i18n="stor_btn_usb_init">Utwórz DOOM_LG</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Back to play button & active summary -->
+        <div class="flex items-center justify-between pt-2 border-t border-[#222838]">
+          <button type="button" onclick="setView('play')" tabindex="0" class="tv-focus px-6 py-2.5 rounded-xl bg-[#181e2e] hover:bg-[#20273c] border border-[#263047] text-white font-bold text-xs uppercase cursor-pointer" data-i18n="btn_back">
+            ← Wróć do wyboru gry
+          </button>
+          <div id="storage-active-summary" class="text-xs font-mono text-gray-400">
+            Aktywna ścieżka WAD: <span id="storage-active-path" class="text-amber-300 font-bold">/media/developer/roms/doom</span>
+          </div>
+        </div>
+
       </div>
     </div>
 
@@ -1150,15 +1244,19 @@
         ctrl_blue_lbl: 'Klawisz Niebieski:',
         ctrl_blue_val: 'Sprint / Szybki Bieg (+speed)',
         btn_back: '← Wróć do wyboru gry',
-        stor_title: 'Zarządzanie Pamięcią: USB & Udział Sieciowy SMB',
-        stor_desc: 'Aktualnie launcher pracuje w trybie Twojej konfiguracji sieciowej (Unraid CIFS /media/developer/roms/doom). W kolejnych fazach rozwoju w tym miejscu pojawią się uniwersalne narzędzia:',
-        stor_c1_title: '1. Aktywny Zasób Sieciowy',
-        stor_path_lbl: 'Ścieżka:',
-        stor_mounted: 'Zamontowano poprawnie',
-        stor_c2_title: '2. Pendrive USB + Test Zapisu (Faza 1)',
-        stor_c2_desc: 'Automatyczne wykrywanie pamięci USB (/tmp/usb/*), test systemu plików (ostrzeżenie przy trybie tylko-do-odczytu) i przycisk bezpiecznego tworzenia drzewa folderów DOOM_LG/.',
-        stor_c3_title: '3. Dynamiczny Skaner & Rescan (Faza 2)',
-        stor_c3_desc: 'Przycisk odświeżania plików na żywo oraz automatyczne wyszarzanie brakujących modów i niezgodnych WAD-ów (ExMx vs MAPxx).',
+        stor_title: 'Zarządzanie Pamięcią: Udział SMB & Nośnik USB',
+        stor_desc: 'Skonfiguruj udział sieciowy (NAS / PC) lub podłącz pamięć USB z folderem DOOM_LG.',
+        stor_smb_box_title: 'Udział Sieciowy SMB / CIFS (NAS / PC)',
+        stor_smb_host_lbl: 'Adres IP / Host:',
+        stor_smb_share_lbl: 'Nazwa Udziału (Share):',
+        stor_smb_user_lbl: 'Użytkownik (Login):',
+        stor_smb_pass_lbl: 'Hasło (Password):',
+        stor_smb_subdir_lbl: 'Podkatalog z WAD-ami (opcjonalny):',
+        stor_btn_mount: 'Zapisz i Połącz',
+        stor_btn_unmount: 'Rozłącz',
+        stor_usb_box_title: 'Pamięć USB (Pendrive / Dysk)',
+        stor_btn_usb_refresh: 'Odśwież Nośniki USB',
+        stor_btn_usb_init: 'Utwórz DOOM_LG',
         dl_title: 'Pobieralnia Dodatków i Katalog Społeczności (Faza 4)',
         dl_desc: 'Moduł bezpiecznego pobierania megawadów i modów (Sigil, Eviternity, Brutal Doom, Voxel Doom) z oficjalnych repozytoriów freeware lub własnego pliku JSON.',
         dl_lock_msg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-3px" class="text-amber-300"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <b>ŻELAZNE ZABEZPIECZENIE PAMIĘCI TV:</b> POBIERALNIA BĘDZIE AKTYWOWANA WYŁĄCZNIE PO PODPIĘCIU ZEWNĘTRZNEGO PENDRIVE\'A USB LUB SKONFIGUROWANEGO UDZIAŁU SIECIOWEGO SMB W FOLDERZE <b>DOOM_LG</b>, ABY NIGDY NIE ZAPEŁNIĆ WEWNĘTRZNEJ PAMIĘCI FLASH TELEWIZORA.',
@@ -1306,15 +1404,19 @@
         ctrl_blue_lbl: 'Blue Button:',
         ctrl_blue_val: 'Sprint / Fast Run (+speed)',
         btn_back: '← Back to Game Selection',
-        stor_title: 'Storage Management: USB & SMB Network Share',
-        stor_desc: 'Currently the launcher operates in your home network setup (Unraid CIFS /media/developer/roms/doom). Universal storage tools will live here in upcoming phases:',
-        stor_c1_title: '1. Active Network Share',
-        stor_path_lbl: 'Path:',
-        stor_mounted: 'Mounted Successfully',
-        stor_c2_title: '2. USB Drive + Write Test (Phase 1)',
-        stor_c2_desc: 'Automatic USB drive detection (/tmp/usb/*), filesystem write-check (warns on read-only mounts) and non-destructive DOOM_LG/ folder tree creator.',
-        stor_c3_title: '3. Dynamic WAD Scanner & Rescan (Phase 2)',
-        stor_c3_desc: 'Live file rescanning button plus smart greying out of missing mod files and incompatible WADs (ExMx vs MAPxx).',
+        stor_title: 'Storage Management: SMB Share & USB Storage',
+        stor_desc: 'Configure a network share (NAS / PC) or connect a USB drive with DOOM_LG folder.',
+        stor_smb_box_title: 'SMB / CIFS Network Share (NAS / PC)',
+        stor_smb_host_lbl: 'IP Address / Host:',
+        stor_smb_share_lbl: 'Share Name:',
+        stor_smb_user_lbl: 'Username (Login):',
+        stor_smb_pass_lbl: 'Password:',
+        stor_smb_subdir_lbl: 'WAD Subdirectory (optional):',
+        stor_btn_mount: 'Save & Connect',
+        stor_btn_unmount: 'Disconnect',
+        stor_usb_box_title: 'USB Storage (Drive / Flash)',
+        stor_btn_usb_refresh: 'Refresh USB Drives',
+        stor_btn_usb_init: 'Create DOOM_LG',
         dl_title: 'In-App Add-on Downloader & Community Catalog (Phase 4)',
         dl_desc: 'Safe downloading module for community megawads and mods (Sigil, Eviternity, Brutal Doom, Voxel Doom) from official freeware archives or custom JSON catalogs.',
         dl_lock_msg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-3px" class="text-amber-300"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <b>Ironclad TV Flash Protection:</b> The downloader is unlocked exclusively when an external USB drive or configured SMB network share with <b>DOOM_LG</b> folder is present, preventing any risk of filling internal TV flash memory.',
@@ -1365,6 +1467,9 @@
           }
         }
       }
+      if (view === 'storage') {
+        loadStorageView();
+      }
       focusFirstInPanel(view);
     }
 
@@ -1383,9 +1488,17 @@
           return;
         }
       }
-      // USB/SMB and POBIERALNIA are currently informational: focus the back
+      if (view === 'storage') {
+        var smbInp = document.getElementById('smb-host');
+        if (smbInp) {
+          smbInp.focus();
+          if (smbInp.scrollIntoView) smbInp.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+          return;
+        }
+      }
+      // POBIERALNIA is currently informational: focus the back
       // button so the cursor always lands on something visible and usable.
-      if (view === 'storage' || view === 'downloader') {
+      if (view === 'downloader') {
         var back = panel.querySelector('.tv-focus[onclick*="setView"]');
         if (back) {
           back.focus();
@@ -2409,6 +2522,291 @@
         } else {
           openRamModal(420, reqRam, simApps);
         }
+      }
+    }
+
+    // ===================================================================
+    // STORAGE VIEW CONTROLLER (USB & SMB)
+    // ===================================================================
+    var lastStorageData = null;
+
+    function loadStorageView() {
+      refreshStorageStatus();
+    }
+
+    function refreshStorageStatus() {
+      var badge = document.getElementById('storage-status-badge');
+      var statusText = document.getElementById('storage-status-text');
+      if (badge && statusText) {
+        statusText.textContent = (currentLang === 'pl') ? 'Sprawdzanie stanu...' : 'Checking status...';
+        badge.className = 'px-3 py-1 rounded-xl bg-[#181e2e] border border-[#263047] text-xs font-mono font-bold flex items-center gap-2';
+      }
+
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          try {
+            var raw = JSON.parse(msg);
+            var outText = raw.stdout || raw.text || '';
+            var parsed = raw;
+            if (outText) {
+              try { parsed = JSON.parse(outText); } catch(e) {}
+            }
+            updateStorageUI(parsed);
+          } catch(err) {
+            console.warn('Storage status parse error:', err);
+          }
+        };
+        bridge.call(
+          'luna://org.webosbrew.hbchannel.service/exec',
+          JSON.stringify({ command: '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --storage-status' })
+        );
+      } else {
+        // Desktop test simulation
+        setTimeout(function() {
+          var simData = {
+            returnValue: true,
+            active_mode: 'smb',
+            active_dir: '/media/developer/roms/doom',
+            smb_mounted: true,
+            smb_path: '/media/developer/roms',
+            saved_smb: {
+              host: '192.168.1.72',
+              share: 'roms',
+              user: 'xbmc',
+              pass: 'xbmc331',
+              subdir: 'doom'
+            },
+            usb_list: [
+              {
+                path: '/tmp/usb/sda/sda1',
+                doom_dir: '/tmp/usb/sda/sda1/DOOM_LG',
+                has_doom_lg: true,
+                wad_count: 5,
+                wads: ['DOOM2.WAD', 'SIGIL.WAD', 'PLUTONIA.WAD']
+              }
+            ],
+            wad_count: 14,
+            wads_sample: ['DOOM.WAD', 'DOOM2.WAD', 'TNT.WAD', 'PLUTONIA.WAD']
+          };
+          updateStorageUI(simData);
+        }, 200);
+      }
+    }
+
+    function updateStorageUI(data) {
+      if (!data) return;
+      lastStorageData = data;
+
+      // Fill SMB Inputs from saved_smb if inputs are currently empty
+      if (data.saved_smb) {
+        var hInp = document.getElementById('smb-host');
+        var sInp = document.getElementById('smb-share');
+        var uInp = document.getElementById('smb-user');
+        var pInp = document.getElementById('smb-pass');
+        var dInp = document.getElementById('smb-subdir');
+
+        if (hInp && !hInp.value && data.saved_smb.host) hInp.value = data.saved_smb.host;
+        if (sInp && !sInp.value && data.saved_smb.share) sInp.value = data.saved_smb.share;
+        if (uInp && !uInp.value && data.saved_smb.user) uInp.value = data.saved_smb.user;
+        if (pInp && !pInp.value && data.saved_smb.pass) pInp.value = data.saved_smb.pass;
+        if (dInp && !dInp.value && data.saved_smb.subdir) dInp.value = data.saved_smb.subdir;
+      }
+
+      // Update SMB Mount status indicator
+      var dot = document.getElementById('smb-mount-dot');
+      if (dot) {
+        if (data.smb_mounted) {
+          dot.textContent = (currentLang === 'pl') ? 'POŁĄCZONY' : 'CONNECTED';
+          dot.className = 'text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30';
+        } else {
+          dot.textContent = (currentLang === 'pl') ? 'ROZŁĄCZONY' : 'DISCONNECTED';
+          dot.className = 'text-[11px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400 border border-gray-700';
+        }
+      }
+
+      // Status badge in top right
+      var badge = document.getElementById('storage-status-badge');
+      var statusText = document.getElementById('storage-status-text');
+      if (badge && statusText) {
+        if (data.active_mode === 'smb' && data.smb_mounted) {
+          badge.className = 'px-3 py-1 rounded-xl bg-cyan-950/60 border border-cyan-500/40 text-xs font-mono font-bold flex items-center gap-2 text-cyan-300';
+          statusText.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-cyan-400" style="box-shadow: 0 0 6px #22d3ee;"></span> ' +
+            ((currentLang === 'pl') ? 'AKTYWNY: SMB (' + (data.wad_count || 0) + ' WAD)' : 'ACTIVE: SMB (' + (data.wad_count || 0) + ' WAD)');
+        } else if (data.active_mode === 'usb') {
+          badge.className = 'px-3 py-1 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs font-mono font-bold flex items-center gap-2 text-emerald-300';
+          statusText.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-emerald-400" style="box-shadow: 0 0 6px #34d399;"></span> ' +
+            ((currentLang === 'pl') ? 'AKTYWNY: USB (' + (data.wad_count || 0) + ' WAD)' : 'ACTIVE: USB (' + (data.wad_count || 0) + ' WAD)');
+        } else {
+          badge.className = 'px-3 py-1 rounded-xl bg-amber-950/60 border border-amber-500/40 text-xs font-mono font-bold flex items-center gap-2 text-amber-300';
+          statusText.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> ' +
+            ((currentLang === 'pl') ? 'BRAK PAMIĘCI ZEWNĘTRZNEJ' : 'NO EXTERNAL STORAGE');
+        }
+      }
+
+      // Active path summary footer
+      var activePathEl = document.getElementById('storage-active-path');
+      if (activePathEl) {
+        activePathEl.textContent = data.active_dir || ((currentLang === 'pl') ? '(brak aktywnej ścieżki)' : '(none)');
+      }
+
+      // Render USB device list
+      var usbContainer = document.getElementById('usb-device-list');
+      if (usbContainer) {
+        usbContainer.innerHTML = '';
+        var devices = data.usb_list || [];
+        if (devices.length === 0) {
+          usbContainer.innerHTML = '<div class="text-xs text-gray-400 italic py-2">' +
+            ((currentLang === 'pl') ? 'Brak podłączonych nośników USB (/media/usb/*, /tmp/usb/*).' : 'No USB devices detected (/media/usb/*, /tmp/usb/*).') +
+            '</div>';
+        } else {
+          for (var i = 0; i < devices.length; i++) {
+            var dev = devices[i];
+            var item = document.createElement('div');
+            item.className = 'p-2.5 rounded-lg bg-[#0d111a] border ' + (dev.has_doom_lg ? 'border-emerald-500/40' : 'border-[#263047]') + ' flex items-center justify-between';
+            
+            var left = document.createElement('div');
+            left.className = 'flex flex-col';
+            var p1 = document.createElement('div');
+            p1.className = 'font-bold text-xs text-white font-mono flex items-center gap-1.5';
+            p1.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-400"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg> ' + dev.path;
+            
+            var p2 = document.createElement('div');
+            p2.className = 'text-[11px] text-gray-400 mt-0.5';
+            if (dev.has_doom_lg) {
+              p2.innerHTML = '<span class="text-emerald-400 font-semibold">✓ DOOM_LG</span> • Plików: <b class="text-white">' + dev.wad_count + '</b>';
+            } else {
+              p2.innerHTML = '<span class="text-amber-400">Brak folderu DOOM_LG</span>';
+            }
+            left.appendChild(p1);
+            left.appendChild(p2);
+
+            var right = document.createElement('div');
+            if (!dev.has_doom_lg) {
+              var btnInit = document.createElement('button');
+              btnInit.type = 'button';
+              btnInit.className = 'tv-focus-emerald px-2.5 py-1 rounded bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 text-xs font-bold uppercase cursor-pointer';
+              btnInit.textContent = '+ DOOM_LG';
+              btnInit.setAttribute('onclick', 'initUsbFolderAction("' + dev.path + '")');
+              right.appendChild(btnInit);
+            } else {
+              var badgeOk = document.createElement('span');
+              badgeOk.className = 'text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold';
+              badgeOk.textContent = 'GOTOWY';
+              right.appendChild(badgeOk);
+            }
+
+            item.appendChild(left);
+            item.appendChild(right);
+            usbContainer.appendChild(item);
+          }
+        }
+      }
+    }
+
+    function saveAndMountSmb() {
+      var host = (document.getElementById('smb-host').value || '').trim();
+      var share = (document.getElementById('smb-share').value || '').trim();
+      var user = (document.getElementById('smb-user').value || '').trim();
+      var pass = (document.getElementById('smb-pass').value || '').trim();
+      var subdir = (document.getElementById('smb-subdir').value || '').trim();
+
+      if (!host || !share) {
+        showToast((currentLang === 'pl') ? '❌ Podaj adres IP i nazwę udziału!' : '❌ Enter IP host and share name!');
+        return;
+      }
+
+      showToast((currentLang === 'pl') ? '🔄 Łączenie z udziałem SMB...' : '🔄 Connecting to SMB share...');
+
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          try {
+            var raw = JSON.parse(msg);
+            var outText = raw.stdout || raw.text || '';
+            var parsed = raw;
+            if (outText) {
+              try { parsed = JSON.parse(outText); } catch(e) {}
+            }
+            if (parsed.returnValue) {
+              showToast((currentLang === 'pl') ? '✓ Zamontowano udział SMB!' : '✓ SMB share mounted successfully!');
+            } else {
+              showToast('❌ ' + (parsed.error || 'Błąd montowania SMB'));
+            }
+          } catch(e) {
+            showToast('❌ Błąd montowania SMB');
+          }
+          refreshStorageStatus();
+        };
+        var cmd = '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --smb-mount "' +
+          host + '" "' + share + '" "' + user + '" "' + pass + '" "' + subdir + '"';
+        bridge.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: cmd }));
+      } else {
+        // Desktop test simulation
+        setTimeout(function() {
+          showToast((currentLang === 'pl') ? '✓ [Symulacja] Zapisano i zamontowano SMB!' : '✓ [Sim] Saved and mounted SMB!');
+          refreshStorageStatus();
+        }, 500);
+      }
+    }
+
+    function unmountSmbAction() {
+      showToast((currentLang === 'pl') ? '🔄 Rozłączanie udziału SMB...' : '🔄 Disconnecting SMB share...');
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          showToast((currentLang === 'pl') ? '✓ Rozłączono udział SMB' : '✓ SMB share unmounted');
+          refreshStorageStatus();
+        };
+        bridge.call(
+          'luna://org.webosbrew.hbchannel.service/exec',
+          JSON.stringify({ command: '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --smb-unmount' })
+        );
+      } else {
+        setTimeout(function() {
+          showToast((currentLang === 'pl') ? '✓ [Symulacja] Rozłączono udział SMB' : '✓ [Sim] Disconnected SMB');
+          refreshStorageStatus();
+        }, 300);
+      }
+    }
+
+    function initUsbFolderAction(targetPath) {
+      if (!targetPath && lastStorageData && lastStorageData.usb_list && lastStorageData.usb_list.length > 0) {
+        targetPath = lastStorageData.usb_list[0].path;
+      }
+      if (!targetPath) {
+        showToast((currentLang === 'pl') ? '❌ Brak podłączonego nośnika USB' : '❌ No USB drive found');
+        return;
+      }
+
+      showToast((currentLang === 'pl') ? '📁 Tworzenie struktury DOOM_LG...' : '📁 Creating DOOM_LG folder...');
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          try {
+            var raw = JSON.parse(msg);
+            var outText = raw.stdout || raw.text || '';
+            var parsed = raw;
+            if (outText) {
+              try { parsed = JSON.parse(outText); } catch(e) {}
+            }
+            if (parsed.returnValue) {
+              showToast((currentLang === 'pl') ? '✓ Utworzono DOOM_LG na USB!' : '✓ DOOM_LG created on USB!');
+            } else {
+              showToast('❌ ' + (parsed.error || 'Błąd inicjalizacji USB'));
+            }
+          } catch(e) {
+            showToast('❌ Błąd inicjalizacji USB');
+          }
+          refreshStorageStatus();
+        };
+        var cmd = '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --usb-init "' + targetPath + '"';
+        bridge.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: cmd }));
+      } else {
+        setTimeout(function() {
+          showToast((currentLang === 'pl') ? '✓ [Symulacja] Utworzono strukturę DOOM_LG na USB!' : '✓ [Sim] Created DOOM_LG on USB!');
+          refreshStorageStatus();
+        }, 500);
       }
     }
 

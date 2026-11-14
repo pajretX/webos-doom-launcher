@@ -1,0 +1,335 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+storage_guard.py - Storage & SMB Share Manager for webOS Doom Launcher
+Universal USB & SMB management with zero private hardcoded values.
+"""
+import sys
+import os
+import json
+import subprocess
+import time
+
+APP_DIR = "/media/developer/apps/usr/palm/applications/com.doom.launcher"
+SMB_MNT = "/media/developer/doom_smb"
+ACTIVE_SYMLINK = "/media/developer/doom_active"
+CONF_FILE = os.path.join(APP_DIR, "smb.conf")
+JAILS = ["com.crispy.doom", "com.lzdoom", "com.doom.launcher"]
+
+def read_mounts():
+    mounts = []
+    try:
+        with open("/proc/mounts", "r") as f:
+            for line in f:
+                parts = line.strip().split()
+                if len(parts) >= 3:
+                    mounts.append({
+                        "device": parts[0],
+                        "mountpoint": parts[1],
+                        "fstype": parts[2]
+                    })
+    except Exception:
+        pass
+    return mounts
+
+def is_mounted(path):
+    path = os.path.realpath(path) if os.path.exists(path) else path
+    for m in read_mounts():
+        if m["mountpoint"] == path:
+            return True
+    return False
+
+def ping_host(host):
+    if not host:
+        return False
+    devnull = open(os.devnull, "wb")
+    try:
+        rc = subprocess.call(["ping", "-c", "1", "-W", "2", host], stdout=devnull, stderr=devnull)
+        return (rc == 0)
+    except Exception:
+        return False
+    finally:
+        devnull.close()
+
+def scan_wads(directory):
+    wads = []
+    if not os.path.isdir(directory):
+        return wads
+    try:
+        for root, dirs, files in os.walk(directory):
+            # Only scan top level and mods/ subfolder
+            rel = os.path.relpath(root, directory)
+            if rel != "." and rel != "mods":
+                continue
+            for f in files:
+                ext = os.path.splitext(f)[1].lower()
+                if ext in [".wad", ".pk3", ".pk7", ".ipk3"]:
+                    wads.append(f)
+    except Exception:
+        pass
+    return sorted(wads)
+
+def detect_usb():
+    results = []
+    search_roots = ["/media/usb", "/tmp/usb", "/mnt/usb"]
+    for sroot in search_roots:
+        if not os.path.isdir(sroot):
+            continue
+        try:
+            for entry in os.listdir(sroot):
+                full = os.path.join(sroot, entry)
+                if os.path.isdir(full):
+                    # Check if mounted or valid mountpoint
+                    doom_lg = os.path.join(full, "DOOM_LG")
+                    has_doom = os.path.isdir(doom_lg)
+                    doom_sub = os.path.join(full, "doom")
+                    if not has_doom and os.path.isdir(doom_sub):
+                        doom_lg = doom_sub
+                        has_doom = True
+
+                    wads = scan_wads(doom_lg) if has_doom else []
+                    results.append({
+                        "path": full,
+                        "doom_dir": doom_lg if has_doom else os.path.join(full, "DOOM_LG"),
+                        "has_doom_lg": has_doom,
+                        "wad_count": len(wads),
+                        "wads": wads[:10]
+                    })
+        except Exception:
+            pass
+    return results
+
+def get_storage_status():
+    smb_mounted = is_mounted(SMB_MNT) or is_mounted("/media/developer/roms")
+    smb_path = ""
+    if is_mounted(SMB_MNT):
+        smb_path = SMB_MNT
+    elif is_mounted("/media/developer/roms"):
+        smb_path = "/media/developer/roms"
+
+    usb_list = detect_usb()
+    active_dir = ""
+    active_mode = "none"
+
+    # Read active symlink if valid
+    if os.path.islink(ACTIVE_SYMLINK) or os.path.isdir(ACTIVE_SYMLINK):
+        active_dir = os.path.realpath(ACTIVE_SYMLINK)
+
+    # Autodetect active mode if not explicitly set
+    if active_dir and os.path.isdir(active_dir):
+        if "usb" in active_dir.lower():
+            active_mode = "usb"
+        elif "smb" in active_dir.lower() or "roms" in active_dir.lower():
+            active_mode = "smb"
+        else:
+            active_mode = "local"
+    else:
+        # Fallback detection
+        for u in usb_list:
+            if u["has_doom_lg"]:
+                active_dir = u["doom_dir"]
+                active_mode = "usb"
+                break
+        if not active_dir and smb_mounted:
+            active_dir = os.path.join(smb_path, "doom") if os.path.isdir(os.path.join(smb_path, "doom")) else smb_path
+            active_mode = "smb"
+
+    wads = scan_wads(active_dir) if active_dir else []
+
+    # Read saved smb.conf if available
+    saved_cfg = {}
+    if os.path.isfile(CONF_FILE):
+        try:
+            with open(CONF_FILE, "r") as f:
+                saved_cfg = json.load(f)
+        except Exception:
+            pass
+
+    return {
+        "returnValue": True,
+        "active_mode": active_mode,
+        "active_dir": active_dir,
+        "smb_mounted": smb_mounted,
+        "smb_path": smb_path,
+        "saved_smb": saved_cfg,
+        "usb_list": usb_list,
+        "wad_count": len(wads),
+        "wads_sample": wads[:12]
+    }
+
+def mount_smb(host, share, user, password, subdir="doom"):
+    host = (host or "").strip()
+    share = (share or "").strip().lstrip("/\\")
+    user = (user or "").strip()
+    password = (password or "").strip()
+    subdir = (subdir or "").strip().strip("/\\")
+
+    if not host or not share:
+        return {"returnValue": False, "error": "Brak adresu IP/hosta lub nazwy udzialu (share)."}
+
+    # Ping test
+    if not ping_host(host):
+        return {"returnValue": False, "error": "Serwer %s nie odpowiada (brak odpowiedzi ping / timeout)." % host}
+
+    try:
+        if not os.path.isdir(SMB_MNT):
+            os.makedirs(SMB_MNT)
+    except Exception as e:
+        return {"returnValue": False, "error": "Nie udalo sie utworzyc %s: %s" % (SMB_MNT, str(e))}
+
+    # Unmount previous if mounted
+    if is_mounted(SMB_MNT):
+        unmount_smb()
+        time.sleep(1)
+
+    opts = "iocharset=utf8,noperm,uid=5433,gid=5000,file_mode=0777,dir_mode=0777"
+    if user:
+        opts += ",username=%s" % user
+    else:
+        opts += ",guest"
+    if password:
+        opts += ",password=%s" % password
+
+    unc = "//%s/%s" % (host, share)
+    cmd = ["mount", "-t", "cifs", "-o", opts, unc, SMB_MNT]
+    devnull = open(os.devnull, "wb")
+    rc = 1
+    try:
+        rc = subprocess.call(cmd, stdout=devnull, stderr=devnull)
+    except Exception as ex:
+        devnull.close()
+        return {"returnValue": False, "error": "Wyjatek podczas mount.cifs: %s" % str(ex)}
+    finally:
+        devnull.close()
+
+    if rc != 0 or not is_mounted(SMB_MNT):
+        return {"returnValue": False, "error": "Blad polecenia mount.cifs (kod %d). Sprawdz login, haslo lub uprawnienia udzialu." % rc}
+
+    # Bind mount into jail directories
+    for app in JAILS:
+        jail_mnt = "/var/palm/jail/%s%s" % (app, SMB_MNT)
+        if os.path.isdir("/var/palm/jail/%s" % app):
+            try:
+                if not os.path.isdir(jail_mnt):
+                    os.makedirs(jail_mnt)
+                subprocess.call(["mount", "--bind", SMB_MNT, jail_mnt])
+            except Exception:
+                pass
+
+    # Resolve active directory inside share
+    target_active = SMB_MNT
+    if subdir:
+        sub_full = os.path.join(SMB_MNT, subdir)
+        if os.path.isdir(sub_full):
+            target_active = sub_full
+        else:
+            try:
+                os.makedirs(sub_full)
+                target_active = sub_full
+            except Exception:
+                target_active = SMB_MNT
+
+    # Create/update active symlink
+    try:
+        if os.path.islink(ACTIVE_SYMLINK) or os.path.exists(ACTIVE_SYMLINK):
+            os.remove(ACTIVE_SYMLINK)
+        os.symlink(target_active, ACTIVE_SYMLINK)
+    except Exception:
+        pass
+
+    # Save configuration
+    try:
+        cfg = {
+            "host": host,
+            "share": share,
+            "user": user,
+            "password": password,
+            "subdir": subdir,
+            "updated_at": time.strftime("%Y-%m-%d %H:%M:%S")
+        }
+        with open(CONF_FILE, "w") as f:
+            json.dump(cfg, f, indent=2)
+    except Exception:
+        pass
+
+    wads = scan_wads(target_active)
+    return {
+        "returnValue": True,
+        "status": "mounted",
+        "unc": unc,
+        "active_dir": target_active,
+        "wad_count": len(wads),
+        "wads_sample": wads[:10]
+    }
+
+def unmount_smb():
+    # Unmount jail bind mounts first
+    for app in JAILS:
+        jail_mnt = "/var/palm/jail/%s%s" % (app, SMB_MNT)
+        if is_mounted(jail_mnt):
+            try:
+                subprocess.call(["umount", "-f", jail_mnt])
+            except Exception:
+                pass
+
+    if is_mounted(SMB_MNT):
+        try:
+            rc = subprocess.call(["umount", "-f", SMB_MNT])
+            if rc == 0:
+                if os.path.islink(ACTIVE_SYMLINK):
+                    try: os.remove(ACTIVE_SYMLINK)
+                    except Exception: pass
+                return {"returnValue": True, "status": "unmounted"}
+            else:
+                return {"returnValue": False, "error": "umount zwrocil kod %d" % rc}
+        except Exception as e:
+            return {"returnValue": False, "error": str(e)}
+    return {"returnValue": True, "status": "already_unmounted"}
+
+def init_usb(usb_path):
+    if not usb_path or not os.path.isdir(usb_path):
+        return {"returnValue": False, "error": "Podana sciezka USB nie istnieje: %s" % usb_path}
+
+    target = os.path.join(usb_path, "DOOM_LG")
+    try:
+        for sub in ["", "mods", "config", "config/lzdoom", "saves", "saves/lzdoom"]:
+            p = os.path.join(target, sub)
+            if not os.path.isdir(p):
+                os.makedirs(p)
+
+        readme = os.path.join(target, "README.txt")
+        if not os.path.isfile(readme):
+            with open(readme, "w") as f:
+                f.write("=== DOOM webOS TV USB Storage ===\n")
+                f.write("Wrzuc tutaj swoje pliki IWAD (np. DOOM.WAD, DOOM2.WAD) oraz megawady i mody.\n")
+
+        # Set active symlink to this USB
+        if os.path.islink(ACTIVE_SYMLINK) or os.path.exists(ACTIVE_SYMLINK):
+            try: os.remove(ACTIVE_SYMLINK)
+            except Exception: pass
+        try: os.symlink(target, ACTIVE_SYMLINK)
+        except Exception: pass
+
+        return {"returnValue": True, "status": "initialized", "path": target}
+    except Exception as e:
+        return {"returnValue": False, "error": "Blad tworzenia struktury na USB: %s" % str(e)}
+
+if __name__ == "__main__":
+    action = sys.argv[1] if len(sys.argv) > 1 else "status"
+
+    if action in ["status", "check"]:
+        print(json.dumps(get_storage_status()))
+    elif action in ["mount", "mount_smb"]:
+        host = sys.argv[2] if len(sys.argv) > 2 else ""
+        share = sys.argv[3] if len(sys.argv) > 3 else ""
+        user = sys.argv[4] if len(sys.argv) > 4 else ""
+        password = sys.argv[5] if len(sys.argv) > 5 else ""
+        subdir = sys.argv[6] if len(sys.argv) > 6 else "doom"
+        print(json.dumps(mount_smb(host, share, user, password, subdir)))
+    elif action in ["unmount", "umount", "unmount_smb"]:
+        print(json.dumps(unmount_smb()))
+    elif action in ["init_usb", "usb_init"]:
+        usb_path = sys.argv[2] if len(sys.argv) > 2 else ""
+        print(json.dumps(init_usb(usb_path)))
+    else:
+        print(json.dumps({"returnValue": False, "error": "Nieznana akcja: %s" % action}))
