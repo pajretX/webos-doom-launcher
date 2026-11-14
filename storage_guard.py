@@ -18,6 +18,8 @@ CONF_FILE = os.path.join(APP_DIR, "smb.conf")
 JAILS = ["com.crispy.doom", "com.lzdoom", "com.doom.launcher"]
 INIT_D_DIR = "/var/lib/webosbrew/init.d"
 AUTO_SCRIPT = os.path.join(INIT_D_DIR, "95-doom-smb")
+CATALOG_URL = "https://projects.krawczyk.ninja/doom/catalog.json"
+CATALOG_CACHE = os.path.join(APP_DIR, "catalog_cache.json")
 
 def is_automount_enabled():
     return os.path.isfile(AUTO_SCRIPT) and os.access(AUTO_SCRIPT, os.X_OK)
@@ -444,6 +446,26 @@ def ping_host(host):
     finally:
         devnull.close()
 
+def scan_installed(directory):
+    items = []
+    if not directory or not os.path.isdir(directory):
+        return items
+    try:
+        for root, dirs, files in os.walk(directory):
+            rel = os.path.relpath(root, directory)
+            if rel == ".":
+                for f in files:
+                    items.append(f)
+            else:
+                rel_norm = rel.replace("\\", "/")
+                for f in files:
+                    items.append(rel_norm + "/" + f)
+                for d in dirs:
+                    items.append(rel_norm + "/" + d)
+    except Exception:
+        pass
+    return items
+
 def scan_wads(directory):
     wads = []
     if not os.path.isdir(directory):
@@ -534,6 +556,7 @@ def get_storage_status():
             active_mode = "smb"
 
     wads = scan_wads(active_dir) if active_dir else []
+    installed_items = scan_installed(active_dir) if active_dir else []
 
     # Read saved smb.conf if available
     saved_cfg = {}
@@ -554,7 +577,8 @@ def get_storage_status():
         "automount_enabled": is_automount_enabled(),
         "usb_list": usb_list,
         "wad_count": len(wads),
-        "wads_sample": wads[:12]
+        "wads_sample": wads[:12],
+        "installed_items": installed_items
     }
 
 def mount_smb(host=None, share=None, user=None, password=None, subdir="doom", automount=None):
@@ -762,6 +786,129 @@ def reset_factory(target=None):
     except Exception as e:
         return {"returnValue": False, "error": str(e)}
 
+def fetch_catalog():
+    cmd = ["curl", "-s", "-k", "-m", "6", CATALOG_URL]
+    devnull = open(os.devnull, "wb")
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        out, err = p.communicate()
+        if p.returncode == 0 and out:
+            data = json.loads(out.decode("utf-8"))
+            try:
+                with open(CATALOG_CACHE, "w") as f:
+                    f.write(out.decode("utf-8"))
+            except Exception:
+                pass
+            return {"returnValue": True, "source": "online", "catalog": data}
+    except Exception:
+        pass
+    finally:
+        devnull.close()
+
+    if os.path.isfile(CATALOG_CACHE):
+        try:
+            with open(CATALOG_CACHE, "r") as f:
+                data = json.load(f)
+            return {"returnValue": True, "source": "cached", "catalog": data}
+        except Exception:
+            pass
+
+    return {"returnValue": False, "error": "Nie udalo sie pobrac katalogu pobieralni."}
+
+def download_package(url, target_subpath, is_zip=False):
+    status = get_storage_status()
+    active_mode = status.get("active_mode", "none")
+    active_dir = status.get("active_dir", "")
+
+    if active_mode not in ["usb", "smb"] or not active_dir or not os.path.isdir(active_dir):
+        return {
+            "returnValue": False,
+            "error": "Pobieranie zablokowane: brak aktywnej pamięci zewnętrznej (USB lub SMB). Podłącz nośnik USB lub skonfiguruj udział SMB w zakładce Ustawienia."
+        }
+
+    clean_subpath = target_subpath.strip("/\\")
+    full_dest = os.path.join(active_dir, clean_subpath)
+    dest_dir = os.path.dirname(full_dest)
+    if dest_dir and not os.path.isdir(dest_dir):
+        try:
+            os.makedirs(dest_dir)
+        except Exception as e:
+            return {"returnValue": False, "error": "Nie udalo sie utworzyc katalogu %s: %s" % (dest_dir, str(e))}
+
+    is_zip_bool = True if is_zip in [True, 1, "1", "true", "True", "yes"] else False
+    tmp_dest = full_dest + ".part"
+    if os.path.isfile(tmp_dest):
+        try: os.remove(tmp_dest)
+        except Exception: pass
+
+    curl_cmd = [
+        "curl", "-L", "-k", "--fail", "--retry", "2",
+        "--connect-timeout", "10",
+        "-o", tmp_dest,
+        url
+    ]
+    devnull = open(os.devnull, "wb")
+    rc = 1
+    try:
+        rc = subprocess.call(curl_cmd, stdout=devnull, stderr=devnull)
+    except Exception as ex:
+        devnull.close()
+        return {"returnValue": False, "error": "Blad polecenia curl: %s" % str(ex)}
+    finally:
+        devnull.close()
+
+    if rc != 0 or not os.path.isfile(tmp_dest):
+        if os.path.isfile(tmp_dest):
+            try: os.remove(tmp_dest)
+            except Exception: pass
+        return {"returnValue": False, "error": "Pobieranie nie powiodlo sie (kod błędu curl: %d)." % rc}
+
+    if is_zip_bool:
+        try:
+            import zipfile
+            extract_target = os.path.dirname(full_dest) or active_dir
+            with zipfile.ZipFile(tmp_dest, 'r') as zip_ref:
+                zip_ref.extractall(extract_target)
+            os.remove(tmp_dest)
+        except Exception as e:
+            return {"returnValue": False, "error": "Blad rozpakowywania zip: %s" % str(e)}
+    else:
+        try:
+            if os.path.isfile(full_dest):
+                os.remove(full_dest)
+            os.rename(tmp_dest, full_dest)
+        except Exception as e:
+            return {"returnValue": False, "error": "Nie udalo sie zapisac pliku: %s" % str(e)}
+
+    wads = scan_wads(active_dir)
+    return {
+        "returnValue": True,
+        "status": "downloaded",
+        "path": full_dest,
+        "wad_count": len(wads)
+    }
+
+def delete_package(target_subpath):
+    status = get_storage_status()
+    active_dir = status.get("active_dir", "")
+    if not active_dir or not os.path.isdir(active_dir):
+        return {"returnValue": False, "error": "Brak aktywnego katalogu."}
+    clean_subpath = target_subpath.strip("/\\")
+    full_path = os.path.join(active_dir, clean_subpath)
+    if os.path.isfile(full_path):
+        try:
+            os.remove(full_path)
+            return {"returnValue": True, "status": "deleted", "path": full_path}
+        except Exception as e:
+            return {"returnValue": False, "error": str(e)}
+    elif os.path.isdir(full_path):
+        try:
+            shutil.rmtree(full_path)
+            return {"returnValue": True, "status": "deleted", "path": full_path}
+        except Exception as e:
+            return {"returnValue": False, "error": str(e)}
+    return {"returnValue": False, "error": "Plik nie istnieje: %s" % clean_subpath}
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else "status"
 
@@ -791,5 +938,15 @@ if __name__ == "__main__":
     elif action in ["reset_factory", "factory_reset"]:
         target = sys.argv[2] if len(sys.argv) > 2 else None
         print(json.dumps(reset_factory(target)))
+    elif action in ["catalog", "fetch_catalog"]:
+        print(json.dumps(fetch_catalog()))
+    elif action in ["download", "download_package"]:
+        url = sys.argv[2] if len(sys.argv) > 2 else ""
+        target_sub = sys.argv[3] if len(sys.argv) > 3 else ""
+        is_zip = sys.argv[4] if len(sys.argv) > 4 else False
+        print(json.dumps(download_package(url, target_sub, is_zip)))
+    elif action in ["delete_pkg", "delete_package"]:
+        target_sub = sys.argv[2] if len(sys.argv) > 2 else ""
+        print(json.dumps(delete_package(target_sub)))
     else:
         print(json.dumps({"returnValue": False, "error": "Nieznana akcja: %s" % action}))

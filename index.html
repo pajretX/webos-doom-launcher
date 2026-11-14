@@ -1134,24 +1134,110 @@
       </div>
     </div>
 
-    <!-- VIEW 4: DOWNLOADER (FAZA 4) -->
-    <div id="view-downloader" class="hidden" style="height: 100%; min-height: 0; overflow-y: auto;">
-      <div class="bg-[#121622] border border-[#222838] rounded-2xl p-6 flex flex-col gap-4" style="min-height: 0;">
-        <div>
-          <h3 class="text-lg font-bold text-white mb-2 flex items-center">
-            <svg class="mr-2 flex-shrink-0" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M4 20h16"></path></svg> <span data-i18n="dl_title">Pobieralnia Dodatków i Katalog Społeczności (Faza 4)</span>
-          </h3>
-          <p class="text-base text-gray-300 mb-6" data-i18n="dl_desc">Moduł bezpiecznego pobierania megawadów i modów (Sigil, Eviternity, Brutal Doom, Voxel Doom) z oficjalnych repozytoriów freeware lub własnego pliku JSON.</p>
+    <!-- VIEW 4: DOWNLOADER -->
+    <div id="view-downloader" class="hidden flex flex-col" style="height: 100%; min-height: 0;">
+      
+      <!-- LOCKED STATE (Flash Guard active) -->
+      <div id="dl-locked-container" class="hidden bg-[#121622] border border-amber-500/40 rounded-2xl p-8 flex flex-col items-center justify-center text-center my-auto mx-auto max-w-3xl shadow-2xl">
+        <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/40 flex items-center justify-center text-amber-400 mb-4 shadow-lg">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <h2 class="text-xl font-bold text-white mb-3" data-i18n="dl_locked_title">Pobieralnia Zablokowana – Wymagana Pamięć Zewnętrzna</h2>
+        <p class="text-sm text-gray-300 mb-2 leading-relaxed max-w-xl" data-i18n="dl_locked_desc">
+          W celu bezwzględnej ochrony wewnętrznej pamięci flash telewizora, pobieranie materiałów społeczności wymaga podłączenia nośnika USB lub skonfigurowania udziału sieciowego SMB w folderze DOOM_LG.
+        </p>
+        <p class="text-xs text-amber-300 font-mono mb-6" data-i18n="dl_locked_sub">
+          Żadne pliki nie mogą być zapisywane do pamięci wewnętrznej webOS.
+        </p>
+        <div class="flex items-center gap-4">
+          <button type="button" onclick="setView('settings')" tabindex="0" class="tv-focus px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm shadow flex items-center gap-2">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            <span data-i18n="dl_btn_settings">⚙ Przejdź do Ustawień Pamięci</span>
+          </button>
+          <button type="button" onclick="refreshStorageStatus()" tabindex="0" class="tv-focus px-4 py-2.5 rounded-xl bg-[#181e2e] border border-[#263047] hover:bg-[#20273c] text-gray-200 hover:text-white font-bold text-sm flex items-center gap-2">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+            <span data-i18n="dl_btn_check_again">🔄 Sprawdź Pamięć Ponownie</span>
+          </button>
+          <button type="button" onclick="setView('play')" tabindex="0" class="tv-focus px-4 py-2.5 rounded-xl bg-[#181e2e] border border-[#263047] hover:bg-[#20273c] text-gray-200 hover:text-white font-bold text-sm flex items-center gap-2">
+            <span data-i18n="btn_back">← Wróć do gry</span>
+          </button>
+        </div>
+      </div>
 
-          <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-sm mb-4" data-i18n="dl_lock_msg">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-3px" class="text-amber-300"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <b>Żelazne Zabezpieczenie Pamięci TV:</b> Pobieralnia będzie aktywowana wyłącznie po podpięciu zewnętrznego pendrive'a USB lub skonfigurowanego udziału sieciowego SMB w folderze <b>DOOM_LG</b>, aby nigdy nie zapełnić wewnętrznej pamięci flash telewizora.
+      <!-- UNLOCKED STATE (USB or SMB active) -->
+      <div id="dl-unlocked-container" class="flex flex-col flex-1 min-h-0 bg-[#121622] border border-[#222838] rounded-2xl p-4 gap-3">
+        <!-- Downloader Header Bar -->
+        <div class="flex items-center justify-between pb-2 border-b border-[#202738] flex-shrink-0">
+          <div class="flex items-center gap-3">
+            <h2 class="text-base font-bold text-white flex items-center gap-2 tracking-wide">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-red-500"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M4 20h16"></path></svg>
+              <span data-i18n="dl_title">POBIERALNIA DODATKÓW</span>
+            </h2>
+            <div id="dl-storage-target-badge" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-semibold flex items-center gap-1.5">
+              <span>💾</span>
+              <span id="dl-storage-target-text">Pamięć: USB (/media/usb/sda1/DOOM_LG)</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span id="dl-stats-text" class="text-xs text-gray-400 font-mono">30 pakietów</span>
+            <button type="button" onclick="refreshCatalogAction()" tabindex="0" class="tv-focus px-3 py-1.5 rounded-lg bg-[#181e2e] border border-[#263047] hover:bg-[#20273c] text-xs font-bold text-gray-200 hover:text-white flex items-center gap-1.5">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+              <span data-i18n="dl_refresh_catalog">Odśwież</span>
+            </button>
           </div>
         </div>
 
-        <button type="button" onclick="setView('play')" tabindex="0" class="tv-focus w-64 py-3 rounded-xl bg-[#181e2e] border border-[#263047] text-white font-bold text-base" data-i18n="btn_back">
-          ← Wróć do wyboru gry
-        </button>
+        <!-- Filter Bar: Category Tabs + Engine Filter -->
+        <div class="flex items-center justify-between flex-shrink-0 gap-2">
+          <!-- Category Tabs -->
+          <div class="flex items-center bg-[#090b10] p-1 rounded-xl border border-[#222838] overflow-x-auto">
+            <button id="dl-tab-all" type="button" onclick="setDlCategory('all')" tabindex="0" class="tv-focus px-3 py-1 rounded-lg text-xs font-bold bg-red-600 text-white mr-1 flex items-center gap-1.5">
+              <span data-i18n="dl_cat_all">Wszystkie</span>
+              <span id="dl-count-all" class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/40">30</span>
+            </button>
+            <button id="dl-tab-megawad" type="button" onclick="setDlCategory('megawad')" tabindex="0" class="tv-focus px-3 py-1 rounded-lg text-xs font-bold bg-[#181e2e] text-gray-300 border border-[#263047] hover:text-white mr-1 flex items-center gap-1.5">
+              <span data-i18n="dl_cat_megawad">Megawady</span>
+              <span id="dl-count-megawad" class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/40">13</span>
+            </button>
+            <button id="dl-tab-mod" type="button" onclick="setDlCategory('mod')" tabindex="0" class="tv-focus px-3 py-1 rounded-lg text-xs font-bold bg-[#181e2e] text-gray-300 border border-[#263047] hover:text-white mr-1 flex items-center gap-1.5">
+              <span data-i18n="dl_cat_mod">Modyfikacje & TC</span>
+              <span id="dl-count-mod" class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/40">7</span>
+            </button>
+            <button id="dl-tab-soundpack" type="button" onclick="setDlCategory('soundpack')" tabindex="0" class="tv-focus px-3 py-1 rounded-lg text-xs font-bold bg-[#181e2e] text-gray-300 border border-[#263047] hover:text-white mr-1 flex items-center gap-1.5">
+              <span data-i18n="dl_cat_soundpack">Dźwięk & Muzyka</span>
+              <span id="dl-count-soundpack" class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/40">4</span>
+            </button>
+            <button id="dl-tab-iwad" type="button" onclick="setDlCategory('iwad')" tabindex="0" class="tv-focus px-3 py-1 rounded-lg text-xs font-bold bg-[#181e2e] text-gray-300 border border-[#263047] hover:text-white flex items-center gap-1.5">
+              <span data-i18n="dl_cat_iwad">Gry Bazowe</span>
+              <span id="dl-count-iwad" class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/40">6</span>
+            </button>
+          </div>
+
+          <!-- Engine Filter Pills -->
+          <div class="flex items-center bg-[#090b10] p-1 rounded-xl border border-[#222838]">
+            <button id="dl-eng-all" type="button" onclick="setDlEngine('all')" tabindex="0" class="tv-focus px-2.5 py-1 rounded-lg text-xs font-bold bg-gray-700 text-white mr-1">
+              <span data-i18n="dl_filter_all">Wszystkie silniki</span>
+            </button>
+            <button id="dl-eng-lzdoom" type="button" onclick="setDlEngine('lzdoom')" tabindex="0" class="tv-focus px-2.5 py-1 rounded-lg text-xs font-bold bg-[#181e2e] text-cyan-400 border border-[#263047] hover:text-cyan-300 mr-1">
+              LZDoom
+            </button>
+            <button id="dl-eng-crispy" type="button" onclick="setDlEngine('crispy')" tabindex="0" class="tv-focus px-2.5 py-1 rounded-lg text-xs font-bold bg-[#181e2e] text-amber-400 border border-[#263047] hover:text-amber-300">
+              Crispy Doom
+            </button>
+          </div>
+        </div>
+
+        <!-- Package Grid Container -->
+        <div id="dl-packages-grid" class="grid grid-cols-2 lg:grid-cols-3 gap-3 overflow-y-auto pr-1" style="flex: 1 1 0%; min-height: 0; align-content: start;">
+          <!-- Package cards rendered dynamically by renderCatalogPackages() -->
+        </div>
+
       </div>
+
     </div>
 
   </main>
@@ -1500,9 +1586,29 @@
         stor_usb_box_title: 'Pamięć USB (Pendrive / Dysk)',
         stor_btn_usb_refresh: 'Odśwież Nośniki USB',
         stor_btn_usb_init: 'Utwórz DOOM_LG',
-        dl_title: 'Pobieralnia Dodatków i Katalog Społeczności (Faza 4)',
-        dl_desc: 'Moduł bezpiecznego pobierania megawadów i modów (Sigil, Eviternity, Brutal Doom, Voxel Doom) z oficjalnych repozytoriów freeware lub własnego pliku JSON.',
-        dl_lock_msg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-3px" class="text-amber-300"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <b>ŻELAZNE ZABEZPIECZENIE PAMIĘCI TV:</b> POBIERALNIA BĘDZIE AKTYWOWANA WYŁĄCZNIE PO PODPIĘCIU ZEWNĘTRZNEGO PENDRIVE\'A USB LUB SKONFIGUROWANEGO UDZIAŁU SIECIOWEGO SMB W FOLDERZE <b>DOOM_LG</b>, ABY NIGDY NIE ZAPEŁNIĆ WEWNĘTRZNEJ PAMIĘCI FLASH TELEWIZORA.',
+        dl_title: 'Pobieralnia Dodatków i Modów',
+        dl_desc: 'Oficjalny katalog społeczności: megawady, mody rozgrywki, ulepszone udźwiękowienie oraz paczki muzyczne.',
+        dl_locked_title: 'Pobieralnia Zablokowana – Wymagana Pamięć Zewnętrzna',
+        dl_locked_desc: 'W celu bezwzględnej ochrony wewnętrznej pamięci flash telewizora, pobieranie materiałów społeczności wymaga podłączenia nośnika USB lub skonfigurowania udziału sieciowego SMB w folderze DOOM_LG.',
+        dl_locked_sub: 'Żadne pliki nie mogą być zapisywane do pamięci wewnętrznej webOS.',
+        dl_btn_settings: '⚙ Przejdź do Ustawień Pamięci',
+        dl_btn_check_again: '🔄 Sprawdź Pamięć Ponownie',
+        dl_cat_all: 'Wszystkie',
+        dl_cat_megawad: 'Megawady',
+        dl_cat_mod: 'Modyfikacje & TC',
+        dl_cat_soundpack: 'Dźwięk & Muzyka',
+        dl_cat_iwad: 'Gry Bazowe (IWAD)',
+        dl_filter_all: 'Wszystkie silniki',
+        dl_filter_lzdoom: 'Tylko LZDoom',
+        dl_filter_crispy: 'Tylko Crispy',
+        dl_btn_download: '⬇ Pobierz',
+        dl_btn_downloading: '⏳ Pobieranie...',
+        dl_btn_installed: '✓ Zainstalowano',
+        dl_btn_delete: 'Usuń',
+        dl_storage_target: 'Pamięć docelowa:',
+        dl_refresh_catalog: 'Odśwież',
+        dl_author: 'Autor:',
+        dl_size: 'Rozmiar:',
         ft_dpad: '<b class="text-white">D-PAD</b>: NAWIGACJA',
         ft_a: '<b class="text-white">A</b>: WYBIERZ',
         ft_b: '<b class="text-white">B</b>: POWRÓT',
@@ -1692,9 +1798,29 @@
         stor_usb_box_title: 'USB Storage (Drive / Flash)',
         stor_btn_usb_refresh: 'Refresh USB Drives',
         stor_btn_usb_init: 'Create DOOM_LG',
-        dl_title: 'In-App Add-on Downloader & Community Catalog (Phase 4)',
-        dl_desc: 'Safe downloading module for community megawads and mods (Sigil, Eviternity, Brutal Doom, Voxel Doom) from official freeware archives or custom JSON catalogs.',
-        dl_lock_msg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-3px" class="text-amber-300"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <b>Ironclad TV Flash Protection:</b> The downloader is unlocked exclusively when an external USB drive or configured SMB network share with <b>DOOM_LG</b> folder is present, preventing any risk of filling internal TV flash memory.',
+        dl_title: 'Add-on & Mod Downloader',
+        dl_desc: 'Official community catalog: megawads, gameplay mods, high-definition sound and music packs.',
+        dl_locked_title: 'Downloader Locked – External Storage Required',
+        dl_locked_desc: 'To strictly protect the TV\'s internal flash memory from filling up, downloading community content requires connecting a USB drive or configuring an SMB network share with a DOOM_LG folder.',
+        dl_locked_sub: 'No downloads are permitted to internal webOS flash memory.',
+        dl_btn_settings: '⚙ Go to Storage Settings',
+        dl_btn_check_again: '🔄 Check Storage Again',
+        dl_cat_all: 'All',
+        dl_cat_megawad: 'Megawads',
+        dl_cat_mod: 'Mods & TC',
+        dl_cat_soundpack: 'Sound & Music',
+        dl_cat_iwad: 'Base Games (IWAD)',
+        dl_filter_all: 'All Engines',
+        dl_filter_lzdoom: 'LZDoom Only',
+        dl_filter_crispy: 'Crispy Only',
+        dl_btn_download: '⬇ Download',
+        dl_btn_downloading: '⏳ Downloading...',
+        dl_btn_installed: '✓ Installed',
+        dl_btn_delete: 'Delete',
+        dl_storage_target: 'Download target:',
+        dl_refresh_catalog: 'Refresh',
+        dl_author: 'Author:',
+        dl_size: 'Size:',
         ft_dpad: '<b class="text-white">D-PAD</b>: NAVIGATE',
         ft_a: '<b class="text-white">A</b>: SELECT',
         ft_b: '<b class="text-white">B</b>: BACK',
@@ -1744,6 +1870,8 @@
       }
       if (view === 'settings') {
         loadStorageView();
+      } else if (view === 'downloader') {
+        loadDownloaderView();
       }
       focusFirstInPanel(view);
     }
@@ -1772,13 +1900,20 @@
           return;
         }
       }
-      // POBIERALNIA is currently informational: focus the back
-      // button so the cursor always lands on something visible and usable.
       if (view === 'downloader') {
-        var back = panel.querySelector('.tv-focus[onclick*="setView"]');
-        if (back) {
-          back.focus();
-          if (back.scrollIntoView) back.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        var locked = document.getElementById('dl-locked-container');
+        if (locked && !locked.classList.contains('hidden')) {
+          var sBtn = locked.querySelector('button');
+          if (sBtn) {
+            sBtn.focus();
+            if (sBtn.scrollIntoView) sBtn.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+            return;
+          }
+        }
+        var firstTab = document.getElementById('dl-tab-all');
+        if (firstTab && firstTab.offsetParent !== null) {
+          firstTab.focus();
+          if (firstTab.scrollIntoView) firstTab.scrollIntoView({ behavior: 'auto', block: 'nearest' });
           return;
         }
       }
@@ -2864,7 +2999,8 @@
               }
             ],
             wad_count: 14,
-            wads_sample: ['DOOM.WAD', 'DOOM2.WAD', 'TNT.WAD', 'PLUTONIA.WAD']
+            wads_sample: ['DOOM.WAD', 'DOOM2.WAD', 'TNT.WAD', 'PLUTONIA.WAD'],
+            installed_items: ['DOOM.WAD', 'DOOM2.WAD', 'TNT.WAD', 'PLUTONIA.WAD', 'SIGIL_COMPAT_v1_2.wad']
           };
           updateStorageUI(simData);
         }, 200);
@@ -2874,6 +3010,10 @@
     function updateStorageUI(data) {
       if (!data) return;
       lastStorageData = data;
+
+      if (currentView === 'downloader') {
+        renderDownloaderView();
+      }
 
       // Fill SMB Inputs from saved_smb if inputs are currently empty
       if (data.saved_smb) {
@@ -3476,6 +3616,430 @@
         updateSettingsRamBadge();
         showToast((currentLang === 'pl') ? '✓ Zwolniono pamięć RAM!' : '✓ RAM memory freed!');
       });
+    }
+
+    // ===================================================================
+    // POBIERALNIA (IN-APP DOWNLOADER & COMMUNITY CATALOG) CONTROLLER
+    // ===================================================================
+    var catalogData = null;
+    var currentDlCategory = 'all';
+    var currentDlEngine = 'all';
+    var activeDownloads = {};
+
+    function loadDownloaderView() {
+      if (!lastStorageData) {
+        refreshStorageStatus();
+      } else {
+        renderDownloaderView();
+      }
+      if (!catalogData) {
+        fetchCatalogData();
+      }
+    }
+
+    function renderDownloaderView() {
+      var lockedEl = document.getElementById('dl-locked-container');
+      var unlockedEl = document.getElementById('dl-unlocked-container');
+      if (!lockedEl || !unlockedEl) return;
+
+      var hasStorage = lastStorageData && (lastStorageData.active_mode === 'usb' || lastStorageData.active_mode === 'smb');
+
+      if (!hasStorage) {
+        lockedEl.classList.remove('hidden');
+        unlockedEl.classList.add('hidden');
+      } else {
+        lockedEl.classList.add('hidden');
+        unlockedEl.classList.remove('hidden');
+
+        var targetText = document.getElementById('dl-storage-target-text');
+        var targetBadge = document.getElementById('dl-storage-target-badge');
+        if (targetText && targetBadge) {
+          var modeLabel = (lastStorageData.active_mode === 'usb') ? 'USB' : 'SMB';
+          targetText.textContent = (currentLang === 'pl' ? 'Pamięć: ' : 'Storage: ') + modeLabel + ' (' + (lastStorageData.active_dir || '') + ')';
+          targetBadge.className = (lastStorageData.active_mode === 'usb')
+            ? 'px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-semibold flex items-center gap-1.5'
+            : 'px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-xs font-semibold flex items-center gap-1.5';
+        }
+
+        renderCatalogPackages();
+      }
+    }
+
+    function fetchCatalogData() {
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          try {
+            var raw = JSON.parse(msg);
+            var outText = raw.stdoutString || raw.stdout || '';
+            var parsed = raw;
+            if (outText) {
+              try { parsed = JSON.parse(outText); } catch(e) {}
+            }
+            if (parsed && parsed.catalog && parsed.catalog.packages) {
+              catalogData = parsed.catalog;
+              renderCatalogPackages();
+            }
+          } catch(err) {
+            console.warn('Failed to parse catalog:', err);
+          }
+        };
+        bridge.call(
+          'luna://org.webosbrew.hbchannel.service/exec',
+          JSON.stringify({ command: '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --fetch-catalog' })
+        );
+      } else {
+        fetch('https://projects.krawczyk.ninja/doom/catalog.json')
+          .then(function(res) { return res.json(); })
+          .then(function(data) {
+            catalogData = data;
+            renderCatalogPackages();
+          })
+          .catch(function(err) {
+            console.warn('Catalog fetch fallback:', err);
+          });
+      }
+    }
+
+    function isPackageInstalled(pkg) {
+      if (!lastStorageData) return false;
+      var installed = lastStorageData.installed_items || [];
+      var wadsSample = lastStorageData.wads_sample || [];
+      var target = (pkg.filename || '').replace(/\\/g, '/').toLowerCase();
+      var baseName = target.split('/').pop();
+
+      for (var i = 0; i < installed.length; i++) {
+        var it = (installed[i] || '').replace(/\\/g, '/').toLowerCase();
+        if (it === target || it.split('/').pop() === baseName) {
+          return true;
+        }
+      }
+      for (var j = 0; j < wadsSample.length; j++) {
+        var w = (wadsSample[j] || '').toLowerCase();
+        if (w === baseName) return true;
+      }
+      return false;
+    }
+
+    function renderCatalogPackages() {
+      var grid = document.getElementById('dl-packages-grid');
+      var statsText = document.getElementById('dl-stats-text');
+      if (!grid) return;
+
+      if (!catalogData || !catalogData.packages) {
+        grid.innerHTML = '<div class="col-span-3 text-center py-16 text-gray-400 italic">' +
+          (currentLang === 'pl' ? 'Ładowanie oficjalnego katalogu dodatków...' : 'Loading official community catalog...') +
+          '</div>';
+        return;
+      }
+
+      var pkgs = catalogData.packages;
+      var filtered = [];
+      var countAll = 0, countMegawad = 0, countMod = 0, countSound = 0, countIwad = 0;
+
+      for (var i = 0; i < pkgs.length; i++) {
+        var p = pkgs[i];
+        if (p.category === 'megawad') countMegawad++;
+        else if (p.category === 'mod') countMod++;
+        else if (p.category === 'soundpack') countSound++;
+        else if (p.category === 'iwad') countIwad++;
+        countAll++;
+
+        if (currentDlCategory !== 'all' && p.category !== currentDlCategory) continue;
+
+        if (currentDlEngine !== 'all') {
+          if (p.engine !== 'all' && p.engine !== currentDlEngine) continue;
+        }
+
+        filtered.push(p);
+      }
+
+      var cAllEl = document.getElementById('dl-count-all');
+      var cMwEl = document.getElementById('dl-count-megawad');
+      var cModEl = document.getElementById('dl-count-mod');
+      var cSndEl = document.getElementById('dl-count-soundpack');
+      var cIwdEl = document.getElementById('dl-count-iwad');
+      if (cAllEl) cAllEl.textContent = countAll;
+      if (cMwEl) cMwEl.textContent = countMegawad;
+      if (cModEl) cModEl.textContent = countMod;
+      if (cSndEl) cSndEl.textContent = countSound;
+      if (cIwdEl) cIwdEl.textContent = countIwad;
+
+      if (statsText) {
+        statsText.textContent = filtered.length + ' / ' + countAll + (currentLang === 'pl' ? ' pakietów' : ' packages');
+      }
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div class="col-span-3 text-center py-16 text-gray-400 italic">' +
+          (currentLang === 'pl' ? 'Brak dodatków w wybranej kategorii.' : 'No packages found in selected category.') +
+          '</div>';
+        return;
+      }
+
+      grid.innerHTML = '';
+      for (var k = 0; k < filtered.length; k++) {
+        var pkg = filtered[k];
+        var isInstalled = isPackageInstalled(pkg);
+        var isDownloading = !!activeDownloads[pkg.id];
+
+        var card = document.createElement('div');
+        card.className = 'dl-pkg-card tv-focus bg-[#161b29] border ' +
+          (isInstalled ? 'border-emerald-500/40 bg-[#121c21]' : 'border-[#252f47]') +
+          ' rounded-xl p-3 flex flex-col justify-between transition-all cursor-pointer';
+        card.tabIndex = 0;
+
+        var engText = 'Uniwersalny';
+        var engClass = 'bg-gray-800 text-gray-300 border border-gray-700';
+        if (pkg.engine === 'lzdoom') {
+          engText = 'LZDoom';
+          engClass = 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
+        } else if (pkg.engine === 'crispy') {
+          engText = 'Crispy';
+          engClass = 'bg-amber-500/20 text-amber-300 border border-amber-500/30';
+        } else {
+          engText = (currentLang === 'pl') ? 'Oba Silniki' : 'Both Engines';
+          engClass = 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+        }
+
+        var catClass = 'bg-red-500/20 text-red-300 border border-red-500/30';
+        if (pkg.category === 'megawad') catClass = 'bg-orange-500/20 text-orange-300 border border-orange-500/30';
+        else if (pkg.category === 'mod') catClass = 'bg-purple-500/20 text-purple-300 border border-purple-500/30';
+        else if (pkg.category === 'soundpack') catClass = 'bg-blue-500/20 text-blue-300 border border-blue-500/30';
+        else if (pkg.category === 'iwad') catClass = 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+
+        var desc = (currentLang === 'pl' ? pkg.description_pl : pkg.description_en) || pkg.description_pl;
+
+        var actionHtml = '';
+        if (isDownloading) {
+          actionHtml = '<span class="px-3 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold text-xs flex items-center gap-1.5 border border-cyan-500/30 animate-pulse">' +
+            '⏳ ' + (currentLang === 'pl' ? 'Pobieranie...' : 'Downloading...') +
+            '</span>';
+        } else if (isInstalled) {
+          actionHtml = '<div class="flex items-center gap-1.5">' +
+            '<span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold text-xs flex items-center gap-1 border border-emerald-500/30">' +
+              '✓ ' + (currentLang === 'pl' ? 'Zainstalowano' : 'Installed') +
+            '</span>' +
+            '<button type="button" data-del-id="' + pkg.id + '" class="dl-del-btn tv-focus px-2 py-1 rounded-lg bg-red-950/40 border border-red-500/30 hover:bg-red-900/60 text-red-300 text-xs font-bold" title="' + (currentLang === 'pl' ? 'Usuń pakiet' : 'Delete package') + '">' +
+              '🗑' +
+            '</button>' +
+          '</div>';
+        } else {
+          actionHtml = '<button type="button" data-dl-id="' + pkg.id + '" class="dl-dl-btn tv-focus px-3.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow flex items-center gap-1.5">' +
+            '⬇ ' + (currentLang === 'pl' ? 'Pobierz' : 'Download') +
+          '</button>';
+        }
+
+        card.innerHTML = 
+          '<div>' +
+            '<div class="flex items-center justify-between mb-1.5">' +
+              '<span class="px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase ' + catClass + '">' +
+                (pkg.badge || pkg.category) +
+              '</span>' +
+              '<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold ' + engClass + '">' +
+                engText +
+              '</span>' +
+            '</div>' +
+            '<div class="font-bold text-white text-sm truncate mb-0.5" title="' + pkg.title + '">' + pkg.title + '</div>' +
+            '<div class="text-[11px] text-gray-400 mb-2 truncate">' +
+              (pkg.year ? pkg.year + ' • ' : '') + (pkg.author || 'id Software / Community') +
+            '</div>' +
+            '<p class="text-xs text-gray-300 line-clamp-2 leading-relaxed mb-3" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">' +
+              desc +
+            '</p>' +
+          '</div>' +
+          '<div class="pt-2 border-t border-[#202738] flex items-center justify-between mt-auto">' +
+            '<div class="text-xs font-mono font-bold text-gray-400 flex items-center gap-1">' +
+              '<span class="text-gray-500">💾</span>' +
+              '<span>' + pkg.size_fmt + '</span>' +
+            '</div>' +
+            '<div class="flex items-center gap-2">' +
+              actionHtml +
+            '</div>' +
+          '</div>';
+
+        (function(p, inst, dlng) {
+          var dlBtn = card.querySelector('.dl-dl-btn');
+          if (dlBtn) {
+            dlBtn.onclick = function(e) {
+              e.stopPropagation();
+              downloadPackageAction(p.id);
+            };
+          }
+          var delBtn = card.querySelector('.dl-del-btn');
+          if (delBtn) {
+            delBtn.onclick = function(e) {
+              e.stopPropagation();
+              deletePackageAction(p.filename, p.title);
+            };
+          }
+          card.onclick = function(e) {
+            if (!inst && !dlng) {
+              downloadPackageAction(p.id);
+            }
+          };
+        })(pkg, isInstalled, isDownloading);
+
+        grid.appendChild(card);
+      }
+    }
+
+    function setDlCategory(cat) {
+      currentDlCategory = cat;
+      var tabs = ['all', 'megawad', 'mod', 'soundpack', 'iwad'];
+      for (var i = 0; i < tabs.length; i++) {
+        var t = tabs[i];
+        var btn = document.getElementById('dl-tab-' + t);
+        if (btn) {
+          if (t === cat) {
+            btn.className = 'tv-focus px-3 py-1 rounded-lg text-xs font-bold bg-red-600 text-white mr-1 flex items-center gap-1.5';
+          } else {
+            btn.className = 'tv-focus px-3 py-1 rounded-lg text-xs font-bold bg-[#181e2e] text-gray-300 border border-[#263047] hover:text-white mr-1 flex items-center gap-1.5';
+          }
+        }
+      }
+      renderCatalogPackages();
+    }
+
+    function setDlEngine(eng) {
+      currentDlEngine = eng;
+      var engs = ['all', 'lzdoom', 'crispy'];
+      for (var i = 0; i < engs.length; i++) {
+        var e = engs[i];
+        var btn = document.getElementById('dl-eng-' + e);
+        if (btn) {
+          if (e === eng) {
+            btn.className = 'tv-focus px-2.5 py-1 rounded-lg text-xs font-bold bg-gray-700 text-white mr-1';
+          } else {
+            btn.className = 'tv-focus px-2.5 py-1 rounded-lg text-xs font-bold bg-[#181e2e] text-gray-400 border border-[#263047] hover:text-white mr-1';
+          }
+        }
+      }
+      renderCatalogPackages();
+    }
+
+    function downloadPackageAction(pkgId) {
+      if (!catalogData || !catalogData.packages) return;
+      var pkg = null;
+      for (var i = 0; i < catalogData.packages.length; i++) {
+        if (catalogData.packages[i].id === pkgId) {
+          pkg = catalogData.packages[i];
+          break;
+        }
+      }
+      if (!pkg) return;
+
+      var hasStorage = lastStorageData && (lastStorageData.active_mode === 'usb' || lastStorageData.active_mode === 'smb');
+      if (!hasStorage) {
+        showToast((currentLang === 'pl') ? '❌ Brak pamięci zewnętrznej (USB/SMB)!' : '❌ No external storage (USB/SMB) active!');
+        renderDownloaderView();
+        return;
+      }
+
+      activeDownloads[pkg.id] = true;
+      renderCatalogPackages();
+
+      showToast((currentLang === 'pl' ? '⬇ Rozpoczęto pobieranie: ' : '⬇ Downloading: ') + pkg.title);
+
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          delete activeDownloads[pkg.id];
+          try {
+            var raw = JSON.parse(msg);
+            var outText = raw.stdoutString || raw.stdout || '';
+            var parsed = raw;
+            if (outText) {
+              try { parsed = JSON.parse(outText); } catch(e) {}
+            }
+            if (parsed.returnValue) {
+              showToast((currentLang === 'pl' ? '✓ Pomyślnie pobrano: ' : '✓ Successfully downloaded: ') + pkg.title);
+              refreshStorageStatus();
+              updateConfig();
+            } else {
+              showToast('❌ ' + (parsed.error || 'Błąd pobierania / Download error'));
+              renderCatalogPackages();
+            }
+          } catch(err) {
+            showToast('❌ Błąd odpowiedzi usługi / Service response error');
+            renderCatalogPackages();
+          }
+        };
+
+        var isZipArg = pkg.is_zip ? '1' : '0';
+        var cmd = '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --download-package "' +
+          pkg.url + '" "' + pkg.filename + '" "' + isZipArg + '"';
+        bridge.call(
+          'luna://org.webosbrew.hbchannel.service/exec',
+          JSON.stringify({ command: cmd })
+        );
+      } else {
+        setTimeout(function() {
+          delete activeDownloads[pkg.id];
+          if (!lastStorageData) {
+            lastStorageData = { active_mode: 'usb', active_dir: '/media/usb/sda1/DOOM_LG', installed_items: [], wads_sample: [] };
+          }
+          if (!lastStorageData.installed_items) lastStorageData.installed_items = [];
+          lastStorageData.installed_items.push(pkg.filename);
+          if (lastStorageData.wads_sample) lastStorageData.wads_sample.push(pkg.filename.split('/').pop());
+          lastStorageData.wad_count = (lastStorageData.wad_count || 0) + 1;
+
+          showToast((currentLang === 'pl' ? '✓ [DEMO] Pomyślnie pobrano: ' : '✓ [DEMO] Successfully downloaded: ') + pkg.title);
+          renderCatalogPackages();
+          updateConfig();
+        }, 1200);
+      }
+    }
+
+    function deletePackageAction(filename, title) {
+      if (!confirm((currentLang === 'pl' ? 'Czy na pewno chcesz usunąć pakiet: ' : 'Are you sure you want to delete: ') + title + '?')) {
+        return;
+      }
+
+      showToast((currentLang === 'pl' ? '🗑 Usuwanie: ' : '🗑 Deleting: ') + title);
+
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          try {
+            var raw = JSON.parse(msg);
+            var outText = raw.stdoutString || raw.stdout || '';
+            var parsed = raw;
+            if (outText) {
+              try { parsed = JSON.parse(outText); } catch(e) {}
+            }
+            if (parsed.returnValue) {
+              showToast((currentLang === 'pl' ? '✓ Usunięto: ' : '✓ Deleted: ') + title);
+              refreshStorageStatus();
+              updateConfig();
+            } else {
+              showToast('❌ ' + (parsed.error || 'Błąd usuwania / Delete error'));
+            }
+          } catch(e) {
+            showToast('❌ Błąd / Error');
+          }
+        };
+        var cmd = '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --delete-package "' + filename + '"';
+        bridge.call(
+          'luna://org.webosbrew.hbchannel.service/exec',
+          JSON.stringify({ command: cmd })
+        );
+      } else {
+        if (lastStorageData && lastStorageData.installed_items) {
+          lastStorageData.installed_items = lastStorageData.installed_items.filter(function(it) {
+            return it !== filename && it.split('/').pop() !== filename.split('/').pop();
+          });
+        }
+        showToast((currentLang === 'pl' ? '✓ [DEMO] Usunięto: ' : '✓ [DEMO] Deleted: ') + title);
+        renderCatalogPackages();
+        updateConfig();
+      }
+    }
+
+    function refreshCatalogAction() {
+      showToast((currentLang === 'pl') ? '🔄 Odświeżanie katalogu...' : '🔄 Refreshing catalog...');
+      catalogData = null;
+      fetchCatalogData();
+      refreshStorageStatus();
     }
 
     function getFocusables() {

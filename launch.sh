@@ -95,6 +95,18 @@ while [ $# -gt 0 ]; do
       python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py reset_factory
       exit 0
       ;;
+    --fetch-catalog)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py catalog
+      exit 0
+      ;;
+    --download-package)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py download "$2" "$3" "$4"
+      exit 0
+      ;;
+    --delete-package)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py delete_pkg "$2"
+      exit 0
+      ;;
     --clean-ram)
       CLEAN_RAM_TARGETS="$2"
       shift 2
