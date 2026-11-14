@@ -151,6 +151,187 @@ exit 0
         except Exception as e:
             return {"returnValue": False, "error": "Nie udalo sie usunac %s: %s" % (AUTO_SCRIPT, str(e))}
 
+README_ROOT_PL = """================================================================================
+                    DOOM DLA LG webOS SMART TV - PRZEWODNIK
+================================================================================
+
+Witaj! Ten katalog (DOOM_LG) to Twoja glowna przestrzen na pliki gier Doom.
+Mozesz go trzymac na pendrive USB lub na domowym dysku sieciowym (SMB / NAS).
+
+1. GDZIE WRZUCAC GLOWNE GRY (PLIKI IWAD):
+   Umiesc pliki gier bezposrednio w tym folderze (obok tego pliku):
+   - DOOM.WAD        -> The Ultimate Doom (4 epizody)
+   - DOOM1.WAD       -> Doom Shareware (Epizod 1: Knee-Deep in the Dead)
+   - DOOM2.WAD       -> Doom II: Hell on Earth (32 poziomy)
+   - PLUTONIA.WAD    -> Final Doom: The Plutonia Experiment
+   - TNT.WAD         -> Final Doom: TNT: Evilution
+   - freedoom1.wad   -> Darmowy Freedoom Phase 1
+   - freedoom2.wad   -> Darmowy Freedoom Phase 2
+
+2. GDZIE WRZUCAC MEGAWADY I DODATKI (PLIKI PWAD):
+   Pliki dodatkowych poziomow i megawadow rowniez umieszczaj w tym katalogu:
+   - SIGIL.WAD, SIGIL_II.WAD (dodatki Johna Romero)
+   - NERVE.WAD (No Rest for the Living)
+   - MASTERLEVELS.WAD (Master Levels for Doom II)
+   - Eviternity.wad, Sunlust.wad, Scythe2.wad, AncientAliens.wad itd.
+
+3. PODKATALOGI W TYM FOLDERZE:
+   - mods/   -> Modyfikacje graficzne i rozgrywki (Brutal Doom, Voxel Doom, DHTP)
+   - config/ -> Pliki konfiguracyjne silnikow (ustawienia, sterowanie padem)
+   - saves/  -> Zapisy Twojego stanu gry (savegames)
+
+4. WSKAZOWKI:
+   - Nazwy plikow moga byc pisane wielkimi lub malymi literami (np. DOOM2.WAD lub doom2.wad).
+   - Launcher na telewizorze automatycznie wykrywa wszystkie pliki.
+   - Zyczymy udanej rzezi demonow na Twoim telewizorze LG webOS!
+================================================================================
+"""
+
+README_ROOT_EN = """================================================================================
+                     DOOM FOR LG webOS SMART TV - USER GUIDE
+================================================================================
+
+Welcome! This directory (DOOM_LG) is your main storage space for Doom games.
+You can keep it on a USB flash drive or a home network share (SMB / NAS).
+
+1. WHERE TO PLACE MAIN GAME FILES (IWADs):
+   Place your official or free IWAD files directly in this folder:
+   - DOOM.WAD        -> The Ultimate Doom (4 episodes)
+   - DOOM1.WAD       -> Doom Shareware (Episode 1: Knee-Deep in the Dead)
+   - DOOM2.WAD       -> Doom II: Hell on Earth (32 levels)
+   - PLUTONIA.WAD    -> Final Doom: The Plutonia Experiment
+   - TNT.WAD         -> Final Doom: TNT: Evilution
+   - freedoom1.wad   -> Free Freedoom Phase 1
+   - freedoom2.wad   -> Free Freedoom Phase 2
+
+2. WHERE TO PLACE CUSTOM MAPS & MEGAWADS (PWADs):
+   Place custom episode and campaign files directly in this folder:
+   - SIGIL.WAD, SIGIL_II.WAD (John Romero episodes)
+   - NERVE.WAD (No Rest for the Living)
+   - MASTERLEVELS.WAD (Master Levels for Doom II)
+   - Eviternity.wad, Sunlust.wad, Scythe2.wad, AncientAliens.wad, etc.
+
+3. SUBFOLDERS:
+   - mods/   -> Gameplay and graphic mods (.pk3, .wad like Brutal Doom, Voxel Doom)
+   - config/ -> Engine configuration files (control bindings, video settings)
+   - saves/  -> Your in-game save files
+
+4. TIPS:
+   - File names are case-insensitive (e.g. DOOM2.WAD or doom2.wad).
+   - The TV launcher will automatically scan and detect all files.
+   - Have fun slaying demons on your LG webOS TV!
+================================================================================
+"""
+
+README_MODS_PL = """================================================================================
+                     KATALOG MODYFIKACJI (DOOM_LG/mods)
+================================================================================
+
+Tutaj umieszczaj mody graficzne, dzwiekowe oraz pakiety rozgrywki (.pk3 i .wad).
+
+1. OBSLUGIWANE MODY W SILNIKU LZDOOM:
+   Silnik LZDoom (GLES 2.0) na telewizorze obsluguje zaawansowane mody w formacie .pk3:
+   - brutalv21.pk3             -> Brutal Doom v21 (ulepszona walka, nowe animacje)
+   - chex_brutalv21.pk3        -> Chex Quest Brutal Edition
+   - dhtp.pk3                  -> Doom High Resolution Texture Pack (tekstury HD)
+   - doom_voxel.pk3            -> Voxel Doom (trojwymiarowe woksele wrogow i broni)
+   - smoothdoom.pk3            -> Smooth Doom (plynniejsze animacje broni i demonow)
+   - pk_doom_sfx_20120224.wad  -> Dzwieki wysokiej jakosci Perkristian HQ SFX
+
+2. PAKIETY TOTAL CONVERSION:
+   - pirate.pk3                -> Pirate Doom
+   - Castlevania.pk3           -> Castlevania: Simon's Destiny
+   - ashes2063.pk3             -> Ashes 2063: Enriched Edition
+
+3. MODY DLA CRISPY DOOM:
+   - Silnik Crispy Doom obsluguje wylacznie mody w formacie .wad (nie obsluguje .pk3).
+   - Perkristian HQ SFX (.wad) dziala swietnie w obu silnikach!
+
+W launcherze TV w zakladce GRAJ mozesz jednym kliknieciem aktywowac wykryte mody.
+================================================================================
+"""
+
+README_MODS_EN = """================================================================================
+                       MODS DIRECTORY (DOOM_LG/mods)
+================================================================================
+
+Place your gameplay, visual and audio modification files (.pk3 and .wad) here.
+
+1. SUPPORTED MODS IN LZDOOM:
+   The LZDoom engine (GLES 2.0) supports modern .pk3 modifications:
+   - brutalv21.pk3             -> Brutal Doom v21 (enhanced combat, gore, animations)
+   - chex_brutalv21.pk3        -> Chex Quest Brutal Edition
+   - dhtp.pk3                  -> Doom High Resolution Texture Pack (HD textures)
+   - doom_voxel.pk3            -> Voxel Doom (3D voxels for monsters, weapons, items)
+   - smoothdoom.pk3            -> Smooth Doom (high-framerate sprite animations)
+   - pk_doom_sfx_20120224.wad  -> Perkristian High Quality Sound Effects
+
+2. TOTAL CONVERSIONS:
+   - pirate.pk3                -> Pirate Doom
+   - Castlevania.pk3           -> Castlevania: Simon's Destiny
+   - ashes2063.pk3             -> Ashes 2063: Enriched Edition
+
+3. CRISPY DOOM COMPATIBILITY:
+   - Crispy Doom only supports classic .wad mods (does not support .pk3 archives).
+   - Perkristian HQ SFX (.wad) works seamlessly with both Crispy Doom and LZDoom.
+
+Toggle mods on or off directly on the TV launcher PLAY screen.
+================================================================================
+"""
+
+README_CONFIG = """================================================================================
+                     KONFIGURACJA / CONFIGURATION
+================================================================================
+PL: W tym folderze launcher oraz silniki zapisuja pliki ustawien:
+    - default.cfg & crispy-doom.cfg (ustawienia Crispy Doom)
+    - lzdoom/lzdoom.ini (ustawienia graficzne, sterowanie padem dla LZDoom)
+    - iwad.txt & extra.txt (aktywne wybory gier i modow)
+
+EN: This folder stores engine configuration and state files:
+    - default.cfg & crispy-doom.cfg (Crispy Doom preferences)
+    - lzdoom/lzdoom.ini (LZDoom display, audio, and gamepad mappings)
+    - iwad.txt & extra.txt (active game and mod selections)
+================================================================================
+"""
+
+README_SAVES = """================================================================================
+                     ZAPISY GRY / SAVEGAMES
+================================================================================
+PL: W tym folderze przechowywane sa Twoje stany zapisu gry (.dsg / .zds).
+    Dzieki temu, ze znajduja sie na USB lub udziale sieciowym SMB, Twoje postepy
+    w grze sa bezpieczne i nigdy nie zostana utracone przy aktualizacji aplikacji.
+
+EN: Your game save files (.dsg / .zds) are stored here.
+    Because they reside on your USB or SMB share, your progress is always safe
+    and will never be lost when reinstalling or updating the app.
+================================================================================
+"""
+
+def scaffold_doom_structure(target):
+    if not target:
+        return
+    try:
+        dirs = ["", "mods", "config", "config/lzdoom", "saves", "saves/lzdoom"]
+        for d in dirs:
+            p = os.path.join(target, d)
+            if not os.path.isdir(p):
+                os.makedirs(p)
+
+        files = [
+            (os.path.join(target, "JAK_DODAWAC_GRY_PL.txt"), README_ROOT_PL),
+            (os.path.join(target, "HOW_TO_ADD_GAMES_EN.txt"), README_ROOT_EN),
+            (os.path.join(target, "mods", "MODY_INSTRUKCJA_PL.txt"), README_MODS_PL),
+            (os.path.join(target, "mods", "MODS_README_EN.txt"), README_MODS_EN),
+            (os.path.join(target, "config", "KONFIGURACJA_PL_EN.txt"), README_CONFIG),
+            (os.path.join(target, "saves", "ZAPISY_GRY_PL_EN.txt"), README_SAVES),
+        ]
+        for fpath, content in files:
+            if not os.path.isfile(fpath):
+                with open(fpath, "w") as f:
+                    f.write(content)
+    except Exception:
+        pass
+
 def read_mounts():
     mounts = []
     try:
@@ -373,6 +554,9 @@ def mount_smb(host, share, user, password, subdir="doom", automount=None):
     except Exception:
         pass
 
+    # Scaffold directories and instructional bilingual README files on SMB
+    scaffold_doom_structure(target_active)
+
     # Save configuration
     try:
         is_auto = is_automount_enabled()
@@ -435,16 +619,7 @@ def init_usb(usb_path):
 
     target = os.path.join(usb_path, "DOOM_LG")
     try:
-        for sub in ["", "mods", "config", "config/lzdoom", "saves", "saves/lzdoom"]:
-            p = os.path.join(target, sub)
-            if not os.path.isdir(p):
-                os.makedirs(p)
-
-        readme = os.path.join(target, "README.txt")
-        if not os.path.isfile(readme):
-            with open(readme, "w") as f:
-                f.write("=== DOOM webOS TV USB Storage ===\n")
-                f.write("Wrzuc tutaj swoje pliki IWAD (np. DOOM.WAD, DOOM2.WAD) oraz megawady i mody.\n")
+        scaffold_doom_structure(target)
 
         # Set active symlink to this USB
         if os.path.islink(ACTIVE_SYMLINK) or os.path.exists(ACTIVE_SYMLINK):
