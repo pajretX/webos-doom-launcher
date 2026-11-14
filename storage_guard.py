@@ -474,12 +474,22 @@ def get_storage_status():
         "wads_sample": wads[:12]
     }
 
-def mount_smb(host, share, user, password, subdir="doom", automount=None):
+def mount_smb(host=None, share=None, user=None, password=None, subdir="doom", automount=None):
     host = (host or "").strip()
     share = (share or "").strip().lstrip("/\\")
     user = (user or "").strip()
     password = (password or "").strip()
     subdir = (subdir or "").strip().strip("/\\")
+
+    if not host or not share:
+        saved = load_saved_smb()
+        if saved and saved.get("host") and saved.get("share"):
+            host = (saved.get("host") or "").strip()
+            share = (saved.get("share") or "").strip().lstrip("/\\")
+            if not user: user = (saved.get("user") or "").strip()
+            if not password: password = (saved.get("password") or "").strip()
+            if not subdir or subdir == "doom": subdir = (saved.get("subdir") or "doom").strip().strip("/\\")
+            if automount is None: automount = saved.get("automount", False)
 
     if not host or not share:
         return {"returnValue": False, "error": "Brak adresu IP/hosta lub nazwy udzialu (share)."}

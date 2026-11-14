@@ -906,60 +906,98 @@
                 <span id="smb-mount-dot" class="text-[11px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400">ROZŁĄCZONY</span>
               </div>
 
-              <!-- Form Inputs -->
-              <div class="grid grid-cols-2 gap-2.5 mb-3 text-xs">
-                <div>
-                  <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_host_lbl">Adres IP / Host:</label>
-                  <input id="smb-host" type="text" placeholder="192.168.1.72" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+              <!-- Saved Share Summary Card (Visible when share parameters are saved) -->
+              <div id="smb-saved-card" class="mb-3 p-3 rounded-lg bg-[#0d111a] border border-[#263047] hidden">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[11px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-cyan-400"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+                    <span data-i18n="stor_smb_saved_lbl">Zapisany Udział SMB</span>
+                  </span>
+                  <span id="smb-saved-status-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400">ROZŁĄCZONY</span>
                 </div>
-                <div>
-                  <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_share_lbl">Nazwa Udziału (Share):</label>
-                  <input id="smb-share" type="text" placeholder="roms" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
-                </div>
-                <div>
-                  <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_user_lbl">Użytkownik (Login):</label>
-                  <input id="smb-user" type="text" placeholder="xbmc" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
-                </div>
-                <div>
-                  <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_pass_lbl">Hasło (Password):</label>
-                  <input id="smb-pass" type="password" placeholder="xbmc331" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
-                </div>
-              </div>
-
-              <div class="mb-3 text-xs">
-                <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_subdir_lbl">Podkatalog z WAD-ami (opcjonalny):</label>
-                <input id="smb-subdir" type="text" placeholder="doom" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
-              </div>
-
-              <!-- Automount on TV Boot Toggle -->
-              <div class="mb-3">
-                <label id="smb-automount-label" tabindex="0" class="tv-focus flex items-center justify-between p-2.5 rounded-lg bg-[#0d111a] border border-[#263047] cursor-pointer hover:border-cyan-500/40">
-                  <div class="flex items-center gap-2">
-                    <input id="smb-automount-cb" type="checkbox" onchange="toggleAutomountSetting()" class="w-4 h-4 accent-cyan-500 rounded cursor-pointer">
-                    <span class="text-xs font-semibold text-gray-200" data-i18n="stor_smb_automount_lbl">Montuj automatycznie przy starcie TV</span>
+                
+                <div class="bg-[#121622] p-2.5 rounded border border-[#1f273b] mb-2.5 font-mono">
+                  <div id="smb-saved-unc" class="text-cyan-300 font-bold text-sm truncate">//---/---</div>
+                  <div class="text-[11px] text-gray-400 mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                    <span>Folder: <b id="smb-saved-subdir" class="text-gray-200">/doom</b></span>
+                    <span>User: <b id="smb-saved-user" class="text-gray-200">guest</b></span>
+                    <span>Autostart: <b id="smb-saved-auto" class="text-gray-200">NIE</b></span>
                   </div>
-                  <span id="smb-automount-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400">WYŁĄCZONE</span>
-                </label>
-                <p class="text-[10px] text-gray-500 mt-1 pl-1" data-i18n="stor_smb_automount_desc">
-                  Tworzy skrypt w /var/lib/webosbrew/init.d/95-doom-smb (automount on TV boot).
-                </p>
+                </div>
+
+                <!-- Manual controls: Mount / Unmount / Edit -->
+                <div class="grid grid-cols-3 gap-2">
+                  <button id="btn-smb-quick-mount" type="button" onclick="mountSavedSmb()" tabindex="0" class="tv-focus py-2 px-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs uppercase flex items-center justify-center gap-1 cursor-pointer">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+                    <span data-i18n="stor_smb_btn_mount">Połącz</span>
+                  </button>
+                  <button id="btn-smb-quick-unmount" type="button" onclick="unmountSmbAction()" tabindex="0" class="tv-focus-orange py-2 px-2 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-500/40 text-red-300 font-bold text-xs uppercase flex items-center justify-center gap-1 cursor-pointer">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+                    <span data-i18n="stor_smb_btn_unmount">Rozłącz</span>
+                  </button>
+                  <button id="btn-smb-toggle-edit" type="button" onclick="toggleSmbEditForm()" tabindex="0" class="tv-focus py-2 px-2 rounded-lg bg-[#1e2538] hover:bg-[#28324a] border border-[#303c58] text-gray-200 font-bold text-xs uppercase flex items-center justify-center gap-1 cursor-pointer">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                    <span id="smb-edit-btn-text" data-i18n="stor_smb_btn_edit">Edytuj</span>
+                  </button>
+                </div>
               </div>
 
-              <!-- Status message -->
-              <div id="smb-status-msg" class="text-xs font-mono text-gray-400 p-2 rounded bg-[#0d111a] border border-[#263047] mb-3 min-h-[34px] flex items-center">
-                Wpisz parametry udziału SMB i zatwierdź przyciskiem.
-              </div>
-            </div>
+              <!-- Form Inputs & Configuration Settings -->
+              <div id="smb-edit-form">
+                <div class="grid grid-cols-2 gap-2.5 mb-3 text-xs">
+                  <div>
+                    <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_host_lbl">Adres IP / Host:</label>
+                    <input id="smb-host" type="text" placeholder="192.168.1.72" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+                  </div>
+                  <div>
+                    <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_share_lbl">Nazwa Udziału (Share):</label>
+                    <input id="smb-share" type="text" placeholder="roms" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+                  </div>
+                  <div>
+                    <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_user_lbl">Użytkownik (Login):</label>
+                    <input id="smb-user" type="text" placeholder="xbmc" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+                  </div>
+                  <div>
+                    <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_pass_lbl">Hasło (Password):</label>
+                    <input id="smb-pass" type="password" placeholder="xbmc331" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+                  </div>
+                </div>
 
-            <!-- Action buttons -->
-            <div class="flex items-center gap-2 pt-2 border-t border-[#263047]">
-              <button id="btn-smb-mount" type="button" onclick="saveAndMountSmb()" tabindex="0" class="tv-focus flex-1 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
-                <span data-i18n="stor_btn_mount">Zapisz i Połącz</span>
-              </button>
-              <button id="btn-smb-unmount" type="button" onclick="unmountSmbAction()" tabindex="0" class="tv-focus-orange px-4 py-2 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-500/40 text-red-300 font-bold text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer">
-                <span data-i18n="stor_btn_unmount">Rozłącz</span>
-              </button>
+                <div class="mb-3 text-xs">
+                  <label class="block text-gray-400 mb-1 font-semibold" data-i18n="stor_smb_subdir_lbl">Podkatalog z WAD-ami (opcjonalny):</label>
+                  <input id="smb-subdir" type="text" placeholder="doom" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
+                </div>
+
+                <!-- Automount on TV Boot Toggle -->
+                <div class="mb-3">
+                  <label id="smb-automount-label" tabindex="0" class="tv-focus flex items-center justify-between p-2.5 rounded-lg bg-[#0d111a] border border-[#263047] cursor-pointer hover:border-cyan-500/40">
+                    <div class="flex items-center gap-2">
+                      <input id="smb-automount-cb" type="checkbox" onchange="toggleAutomountSetting()" class="w-4 h-4 accent-cyan-500 rounded cursor-pointer">
+                      <span class="text-xs font-semibold text-gray-200" data-i18n="stor_smb_automount_lbl">Montuj automatycznie przy starcie TV</span>
+                    </div>
+                    <span id="smb-automount-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400">WYŁĄCZONE</span>
+                  </label>
+                  <p class="text-[10px] text-gray-500 mt-1 pl-1" data-i18n="stor_smb_automount_desc">
+                    Tworzy skrypt w /var/lib/webosbrew/init.d/95-doom-smb (automount on TV boot).
+                  </p>
+                </div>
+
+                <!-- Status message -->
+                <div id="smb-status-msg" class="text-xs font-mono text-gray-400 p-2 rounded bg-[#0d111a] border border-[#263047] mb-3 min-h-[34px] flex items-center">
+                  Wpisz parametry udziału SMB i zatwierdź przyciskiem.
+                </div>
+
+                <!-- Action buttons -->
+                <div class="flex items-center gap-2 pt-2 border-t border-[#263047]">
+                  <button id="btn-smb-mount" type="button" onclick="saveAndMountSmb()" tabindex="0" class="tv-focus flex-1 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+                    <span data-i18n="stor_btn_mount">Zapisz i Połącz</span>
+                  </button>
+                  <button id="btn-smb-cancel-edit" type="button" onclick="toggleSmbEditForm(false)" tabindex="0" class="tv-focus px-4 py-2 rounded-lg bg-[#1e2538] hover:bg-[#28324a] border border-[#303c58] text-gray-300 font-bold text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer">
+                    <span data-i18n="stor_smb_btn_cancel">Anuluj</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1268,6 +1306,12 @@
         stor_smb_subdir_lbl: 'Podkatalog z WAD-ami (opcjonalny):',
         stor_smb_automount_lbl: 'Montuj automatycznie przy starcie TV',
         stor_smb_automount_desc: 'Tworzy skrypt w /var/lib/webosbrew/init.d/95-doom-smb. Zasób SMB podnosi się sam po restarcie telewizora.',
+        stor_smb_saved_lbl: 'Zapisany Udział SMB (NAS / PC)',
+        stor_smb_btn_mount: 'Połącz',
+        stor_smb_btn_unmount: 'Rozłącz',
+        stor_smb_btn_edit: 'Edytuj',
+        stor_smb_btn_collapse: 'Zwiń Formularz',
+        stor_smb_btn_cancel: 'Anuluj',
         stor_btn_mount: 'Zapisz i Połącz',
         stor_btn_unmount: 'Rozłącz',
         stor_usb_box_title: 'Pamięć USB (Pendrive / Dysk)',
@@ -1430,6 +1474,12 @@
         stor_smb_subdir_lbl: 'WAD Subdirectory (optional):',
         stor_smb_automount_lbl: 'Auto-mount on TV boot (Startup Script)',
         stor_smb_automount_desc: 'Installs startup script in /var/lib/webosbrew/init.d/95-doom-smb so SMB mounts automatically after TV restart.',
+        stor_smb_saved_lbl: 'Saved SMB Share (NAS / PC)',
+        stor_smb_btn_mount: 'Mount',
+        stor_smb_btn_unmount: 'Unmount',
+        stor_smb_btn_edit: 'Edit',
+        stor_smb_btn_collapse: 'Hide Form',
+        stor_smb_btn_cancel: 'Cancel',
         stor_btn_mount: 'Save & Connect',
         stor_btn_unmount: 'Disconnect',
         stor_usb_box_title: 'USB Storage (Drive / Flash)',
@@ -2658,6 +2708,55 @@
         }
       }
 
+      // Saved SMB Share card update & form collapse
+      var hasSaved = !!(data.saved_smb && data.saved_smb.host && data.saved_smb.share);
+      var savedCard = document.getElementById('smb-saved-card');
+      var editForm = document.getElementById('smb-edit-form');
+      var btnText = document.getElementById('smb-edit-btn-text');
+
+      if (hasSaved) {
+        if (savedCard) savedCard.classList.remove('hidden');
+
+        var uncEl = document.getElementById('smb-saved-unc');
+        if (uncEl) uncEl.textContent = '\\\\' + data.saved_smb.host + '\\' + data.saved_smb.share;
+
+        var subEl = document.getElementById('smb-saved-subdir');
+        if (subEl) subEl.textContent = '/' + (data.saved_smb.subdir || 'doom');
+
+        var userEl = document.getElementById('smb-saved-user');
+        if (userEl) userEl.textContent = data.saved_smb.user || 'guest';
+
+        var autoEl = document.getElementById('smb-saved-auto');
+        var isAuto = (data.automount_enabled === true) || (data.saved_smb && data.saved_smb.automount === true);
+        if (autoEl) {
+          autoEl.textContent = isAuto ? ((currentLang === 'pl') ? 'WŁĄCZONY' : 'ENABLED') : ((currentLang === 'pl') ? 'WYŁĄCZONY' : 'DISABLED');
+          autoEl.className = isAuto ? 'text-emerald-400 font-bold' : 'text-gray-400';
+        }
+
+        var badgeEl = document.getElementById('smb-saved-status-badge');
+        if (badgeEl) {
+          if (data.smb_mounted) {
+            badgeEl.textContent = (currentLang === 'pl') ? 'POŁĄCZONY' : 'CONNECTED';
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30';
+          } else {
+            badgeEl.textContent = (currentLang === 'pl') ? 'ROZŁĄCZONY' : 'DISCONNECTED';
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400 border border-gray-700';
+          }
+        }
+
+        // Keep form collapsed unless user explicitly opened it
+        if (editForm && !editForm.hasAttribute('data-user-opened')) {
+          editForm.classList.add('hidden');
+          if (btnText) {
+            btnText.setAttribute('data-i18n', 'stor_smb_btn_edit');
+            btnText.textContent = (currentLang === 'pl') ? 'Edytuj' : 'Edit';
+          }
+        }
+      } else {
+        if (savedCard) savedCard.classList.add('hidden');
+        if (editForm) editForm.classList.remove('hidden');
+      }
+
       // Status badge in top right
       var badge = document.getElementById('storage-status-badge');
       var statusText = document.getElementById('storage-status-text');
@@ -2737,6 +2836,92 @@
       }
     }
 
+    function mountSavedSmb() {
+      var host = (document.getElementById('smb-host').value || '').trim();
+      var share = (document.getElementById('smb-share').value || '').trim();
+      var user = (document.getElementById('smb-user').value || '').trim();
+      var pass = (document.getElementById('smb-pass').value || '').trim();
+      var subdir = (document.getElementById('smb-subdir').value || '').trim();
+      var autoCb = document.getElementById('smb-automount-cb');
+      var autoVal = (autoCb && autoCb.checked) ? '1' : '0';
+
+      if (!host || !share) {
+        if (lastStorageData && lastStorageData.saved_smb && lastStorageData.saved_smb.host) {
+          host = lastStorageData.saved_smb.host;
+          share = lastStorageData.saved_smb.share;
+          user = lastStorageData.saved_smb.user || '';
+          pass = lastStorageData.saved_smb.pass || '';
+          subdir = lastStorageData.saved_smb.subdir || 'doom';
+          autoVal = lastStorageData.saved_smb.automount ? '1' : '0';
+        }
+      }
+
+      if (!host || !share) {
+        showToast((currentLang === 'pl') ? '❌ Brak zapisanego udziału SMB!' : '❌ No saved SMB share found!');
+        toggleSmbEditForm(true);
+        return;
+      }
+
+      showToast((currentLang === 'pl') ? '🔄 Łączenie z zapisanym udziałem SMB...' : '🔄 Connecting to saved SMB share...');
+
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          try {
+            var raw = JSON.parse(msg);
+            var outText = raw.stdout || raw.text || '';
+            var parsed = raw;
+            if (outText) {
+              try { parsed = JSON.parse(outText); } catch(e) {}
+            }
+            if (parsed.returnValue) {
+              showToast((currentLang === 'pl') ? '✓ Udział SMB połączony poprawnie!' : '✓ SMB share mounted successfully!');
+            } else {
+              showToast('❌ ' + (parsed.error || 'Błąd montowania SMB'));
+            }
+          } catch(e) {
+            showToast('❌ Błąd montowania SMB');
+          }
+          refreshStorageStatus();
+        };
+        var cmd = '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --smb-mount "' +
+          host + '" "' + share + '" "' + user + '" "' + pass + '" "' + subdir + '" "' + autoVal + '"';
+        bridge.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: cmd }));
+      } else {
+        setTimeout(function() {
+          showToast((currentLang === 'pl') ? '✓ [Symulacja] Udział SMB połączony' : '✓ [Sim] SMB share mounted');
+          refreshStorageStatus();
+        }, 500);
+      }
+    }
+
+    function toggleSmbEditForm(forceState) {
+      var form = document.getElementById('smb-edit-form');
+      var btnText = document.getElementById('smb-edit-btn-text');
+      if (!form) return;
+
+      var willShow = (typeof forceState === 'boolean') ? forceState : form.classList.contains('hidden');
+      if (willShow) {
+        form.classList.remove('hidden');
+        form.setAttribute('data-user-opened', 'true');
+        if (btnText) {
+          btnText.setAttribute('data-i18n', 'stor_smb_btn_collapse');
+          btnText.textContent = (currentLang === 'pl') ? 'Zwiń' : 'Hide';
+        }
+        var firstInp = document.getElementById('smb-host');
+        if (firstInp) try { firstInp.focus(); } catch(e) {}
+      } else {
+        form.classList.add('hidden');
+        form.removeAttribute('data-user-opened');
+        if (btnText) {
+          btnText.setAttribute('data-i18n', 'stor_smb_btn_edit');
+          btnText.textContent = (currentLang === 'pl') ? 'Edytuj' : 'Edit';
+        }
+        var quickBtn = document.getElementById('btn-smb-quick-mount');
+        if (quickBtn) try { quickBtn.focus(); } catch(e) {}
+      }
+    }
+
     function saveAndMountSmb() {
       var host = (document.getElementById('smb-host').value || '').trim();
       var share = (document.getElementById('smb-share').value || '').trim();
@@ -2765,6 +2950,7 @@
             }
             if (parsed.returnValue) {
               showToast((currentLang === 'pl') ? '✓ Zamontowano udział SMB!' : '✓ SMB share mounted successfully!');
+              toggleSmbEditForm(false);
             } else {
               showToast('❌ ' + (parsed.error || 'Błąd montowania SMB'));
             }
@@ -2780,6 +2966,7 @@
         // Desktop test simulation
         setTimeout(function() {
           showToast((currentLang === 'pl') ? '✓ [Symulacja] Zapisano i zamontowano SMB!' : '✓ [Sim] Saved and mounted SMB!');
+          toggleSmbEditForm(false);
           refreshStorageStatus();
         }, 500);
       }
