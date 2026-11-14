@@ -9,6 +9,7 @@ import os
 import json
 import subprocess
 import time
+import shutil
 
 APP_DIR = "/media/developer/apps/usr/palm/applications/com.doom.launcher"
 SMB_MNT = "/media/developer/doom_smb"
@@ -283,25 +284,29 @@ README_CONFIG = """=============================================================
                      KONFIGURACJA / CONFIGURATION
 ================================================================================
 PL: W tym folderze launcher oraz silniki zapisuja pliki ustawien:
-    - default.cfg & crispy-doom.cfg (ustawienia Crispy Doom)
-    - lzdoom/lzdoom.ini (ustawienia graficzne, sterowanie padem dla LZDoom)
-    - iwad.txt & extra.txt (aktywne wybory gier i modow)
+    - config/crispy/ (default.cfg & crispy-doom.cfg - sterowanie, grafika Crispy Doom)
+    - config/lzdoom/ (lzdoom.ini - wyswietlanie, shadery, audio, pad dla LZDoom)
 
 EN: This folder stores engine configuration and state files:
-    - default.cfg & crispy-doom.cfg (Crispy Doom preferences)
-    - lzdoom/lzdoom.ini (LZDoom display, audio, and gamepad mappings)
-    - iwad.txt & extra.txt (active game and mod selections)
+    - config/crispy/ (default.cfg & crispy-doom.cfg - Crispy Doom controls, display)
+    - config/lzdoom/ (lzdoom.ini - LZDoom graphics, audio, gamepad mappings)
 ================================================================================
 """
 
 README_SAVES = """================================================================================
                      ZAPISY GRY / SAVEGAMES
 ================================================================================
-PL: W tym folderze przechowywane sa Twoje stany zapisu gry (.dsg / .zds).
+PL: W tym folderze przechowywane sa Twoje stany zapisu gry:
+    - saves/crispy/ (zapisy Crispy Doom)
+    - saves/lzdoom/ (zapisy LZDoom)
+
     Dzieki temu, ze znajduja sie na USB lub udziale sieciowym SMB, Twoje postepy
     w grze sa bezpieczne i nigdy nie zostana utracone przy aktualizacji aplikacji.
 
-EN: Your game save files (.dsg / .zds) are stored here.
+EN: Your game save files are stored here:
+    - saves/crispy/ (Crispy Doom saves)
+    - saves/lzdoom/ (LZDoom saves)
+
     Because they reside on your USB or SMB share, your progress is always safe
     and will never be lost when reinstalling or updating the app.
 ================================================================================
@@ -311,11 +316,27 @@ def scaffold_doom_structure(target):
     if not target:
         return
     try:
-        dirs = ["", "mods", "config", "config/lzdoom", "saves", "saves/lzdoom"]
+        dirs = ["", "mods", "config", "config/crispy", "config/lzdoom", "saves", "saves/crispy", "saves/lzdoom"]
         for d in dirs:
             p = os.path.join(target, d)
             if not os.path.isdir(p):
                 os.makedirs(p)
+
+        # Auto-seed initial configs from factory_defaults if missing on target
+        factory_dir = os.path.join(APP_DIR, "factory_defaults")
+        if os.path.isdir(factory_dir):
+            for eng in ["crispy", "lzdoom"]:
+                s_dir = os.path.join(factory_dir, eng)
+                t_dir = os.path.join(target, "config", eng)
+                if os.path.isdir(s_dir):
+                    for fn in os.listdir(s_dir):
+                        src_f = os.path.join(s_dir, fn)
+                        dst_f = os.path.join(t_dir, fn)
+                        if os.path.isfile(src_f) and not os.path.isfile(dst_f):
+                            try:
+                                shutil.copy2(src_f, dst_f)
+                            except Exception:
+                                pass
 
         files = [
             (os.path.join(target, "JAK_DODAWAC_GRY_PL.txt"), README_ROOT_PL),
@@ -642,6 +663,43 @@ def init_usb(usb_path):
     except Exception as e:
         return {"returnValue": False, "error": "Blad tworzenia struktury na USB: %s" % str(e)}
 
+def reset_factory(target=None):
+    if not target:
+        if os.path.islink(ACTIVE_SYMLINK) or os.path.isdir(ACTIVE_SYMLINK):
+            target = os.path.realpath(ACTIVE_SYMLINK)
+
+    factory_dir = os.path.join(APP_DIR, "factory_defaults")
+    internal_dir = os.path.join(APP_DIR, "internal_config")
+
+    if not os.path.isdir(factory_dir):
+        return {"returnValue": False, "error": "Brak katalogu factory_defaults: %s" % factory_dir}
+
+    try:
+        # 1. Reset target (active storage, e.g. USB or SMB share) if present
+        if target and os.path.isdir(target):
+            for eng in ["crispy", "lzdoom"]:
+                s_dir = os.path.join(factory_dir, eng)
+                t_dir = os.path.join(target, "config", eng)
+                if not os.path.isdir(t_dir):
+                    os.makedirs(t_dir)
+                if os.path.isdir(s_dir):
+                    for fn in os.listdir(s_dir):
+                        shutil.copy2(os.path.join(s_dir, fn), os.path.join(t_dir, fn))
+
+        # 2. Reset internal working config
+        for eng in ["crispy", "lzdoom"]:
+            s_dir = os.path.join(factory_dir, eng)
+            t_dir = os.path.join(internal_dir, eng)
+            if not os.path.isdir(t_dir):
+                os.makedirs(t_dir)
+            if os.path.isdir(s_dir):
+                for fn in os.listdir(s_dir):
+                    shutil.copy2(os.path.join(s_dir, fn), os.path.join(t_dir, fn))
+
+        return {"returnValue": True, "status": "factory_reset", "target": target or "internal"}
+    except Exception as e:
+        return {"returnValue": False, "error": str(e)}
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else "status"
 
@@ -668,5 +726,8 @@ if __name__ == "__main__":
     elif action in ["init_usb", "usb_init"]:
         usb_path = sys.argv[2] if len(sys.argv) > 2 else ""
         print(json.dumps(init_usb(usb_path)))
+    elif action in ["reset_factory", "factory_reset"]:
+        target = sys.argv[2] if len(sys.argv) > 2 else None
+        print(json.dumps(reset_factory(target)))
     else:
         print(json.dumps({"returnValue": False, "error": "Nieznana akcja: %s" % action}))

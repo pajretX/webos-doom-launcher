@@ -866,9 +866,15 @@
         </div>
       </div>
 
-      <button type="button" onclick="setView('play')" tabindex="0" class="tv-focus w-full mt-3 py-3 rounded-xl bg-[#181e2e] border border-[#263047] text-white font-bold text-base" data-i18n="btn_back" style="flex-shrink: 0;">
-        ← Wróć do wyboru gry
-      </button>
+      <div class="flex gap-3 mt-3" style="flex-shrink: 0;">
+        <button type="button" onclick="setView('play')" tabindex="0" class="tv-focus flex-1 py-3 rounded-xl bg-[#181e2e] border border-[#263047] text-white font-bold text-base cursor-pointer" data-i18n="btn_back">
+          ← Wróć do wyboru gry
+        </button>
+        <button id="btn-reset-factory" type="button" onclick="resetFactoryConfigsAction()" tabindex="0" class="tv-focus-orange px-5 py-3 rounded-xl bg-amber-950/40 hover:bg-amber-900/60 border border-amber-500/40 text-amber-300 font-bold text-xs uppercase flex items-center justify-center gap-2 cursor-pointer">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+          <span data-i18n="ctrl_btn_reset_cfg">Przywróć Ustawienia Fabryczne</span>
+        </button>
+      </div>
     </div>
 
     <!-- VIEW 3: STORAGE USB / SMB -->
@@ -1295,6 +1301,7 @@
         ctrl_yellow_val: 'Włącz / Wyłącz Automapę',
         ctrl_blue_lbl: 'Klawisz Niebieski:',
         ctrl_blue_val: 'Sprint / Szybki Bieg (+speed)',
+        ctrl_btn_reset_cfg: 'Przywróć Ustawienia Fabryczne',
         btn_back: '← Wróć do wyboru gry',
         stor_title: 'Zarządzanie Pamięcią: Udział SMB & Nośnik USB',
         stor_desc: 'Skonfiguruj udział sieciowy (NAS / PC) lub podłącz pamięć USB z folderem DOOM_LG.',
@@ -1463,6 +1470,7 @@
         ctrl_yellow_val: 'Toggle Automap',
         ctrl_blue_lbl: 'Blue Button:',
         ctrl_blue_val: 'Sprint / Fast Run (+speed)',
+        ctrl_btn_reset_cfg: 'Restore Factory Defaults',
         btn_back: '← Back to Game Selection',
         stor_title: 'Storage Management: SMB Share & USB Storage',
         stor_desc: 'Configure a network share (NAS / PC) or connect a USB drive with DOOM_LG folder.',
@@ -3086,6 +3094,45 @@
           showToast((currentLang === 'pl') ? '✓ [Symulacja] Utworzono strukturę DOOM_LG na USB!' : '✓ [Sim] Created DOOM_LG on USB!');
           refreshStorageStatus();
         }, 500);
+      }
+    }
+
+    function resetFactoryConfigsAction() {
+      var confirmMsg = (currentLang === 'pl')
+        ? 'Czy na pewno chcesz przywrócić fabryczne ustawienia sterowania i konfiguracji dla Crispy Doom i LZDoom?'
+        : 'Are you sure you want to restore factory default controls and configurations for Crispy Doom and LZDoom?';
+
+      if (confirm(confirmMsg)) {
+        showToast((currentLang === 'pl') ? '🔄 Przywracanie konfiguracji fabrycznych...' : '🔄 Restoring factory defaults...');
+
+        if (typeof PalmServiceBridge !== 'undefined') {
+          var bridge = new PalmServiceBridge();
+          bridge.onservicecallback = function(msg) {
+            try {
+              var raw = JSON.parse(msg);
+              var outText = raw.stdout || raw.text || '';
+              var parsed = raw;
+              if (outText) {
+                try { parsed = JSON.parse(outText); } catch(e) {}
+              }
+              if (parsed.returnValue) {
+                showToast((currentLang === 'pl') ? '✓ Przywrócono fabryczne konfiguracje (Pad Xbox + 60 FPS)!' : '✓ Factory default configs restored (Xbox Pad + 60 FPS)!');
+              } else {
+                showToast('❌ ' + (parsed.error || 'Błąd przywracania konfiguracji'));
+              }
+            } catch(e) {
+              showToast((currentLang === 'pl') ? '✓ Zlecono przywrócenie konfiguracji fabrycznych' : '✓ Factory reset requested');
+            }
+          };
+          bridge.call(
+            'luna://org.webosbrew.hbchannel.service/exec',
+            JSON.stringify({ command: '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --reset-factory-config' })
+          );
+        } else {
+          setTimeout(function() {
+            showToast((currentLang === 'pl') ? '✓ [Symulacja] Przywrócono konfiguracje fabryczne' : '✓ [Sim] Factory configs restored');
+          }, 400);
+        }
       }
     }
 
