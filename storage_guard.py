@@ -312,6 +312,59 @@ EN: Your game save files are stored here:
 ================================================================================
 """
 
+def migrate_saves_if_needed(target):
+    """
+    Preserve progress: if target/saves/ is empty, copy existing savegames
+    from internal TV memory to the USB or SMB share.
+    """
+    if not target or not os.path.isdir(target):
+        return
+
+    target_crispy = os.path.join(target, "saves", "crispy")
+    target_lzdoom = os.path.join(target, "saves", "lzdoom")
+    if not os.path.isdir(target_crispy):
+        try: os.makedirs(target_crispy)
+        except Exception: pass
+    if not os.path.isdir(target_lzdoom):
+        try: os.makedirs(target_lzdoom)
+        except Exception: pass
+
+    # Check if target saves already contain user savegames
+    has_crispy = any(f.lower().endswith(('.dsg', '.sav')) for f in os.listdir(target_crispy)) if os.path.isdir(target_crispy) else False
+    has_lzdoom = any(f.lower().endswith('.zds') for f in os.listdir(target_lzdoom)) if os.path.isdir(target_lzdoom) else False
+
+    sources = [
+        os.path.join(APP_DIR, "wads", "saves"),
+        os.path.join(APP_DIR, "saves"),
+        os.path.join(APP_DIR, "internal_config", "saves")
+    ]
+
+    # Migrate Crispy saves (.dsg, .sav)
+    if not has_crispy:
+        for s in sources:
+            src_c = os.path.join(s, "crispy") if os.path.isdir(os.path.join(s, "crispy")) else s
+            if os.path.isdir(src_c):
+                for f in os.listdir(src_c):
+                    if f.lower().endswith(('.dsg', '.sav')):
+                        sf = os.path.join(src_c, f)
+                        df = os.path.join(target_crispy, f)
+                        if os.path.isfile(sf) and not os.path.isfile(df):
+                            try: shutil.copy2(sf, df)
+                            except Exception: pass
+
+    # Migrate LZDoom saves (.zds)
+    if not has_lzdoom:
+        for s in sources:
+            src_l = os.path.join(s, "lzdoom") if os.path.isdir(os.path.join(s, "lzdoom")) else s
+            if os.path.isdir(src_l):
+                for f in os.listdir(src_l):
+                    if f.lower().endswith('.zds'):
+                        sf = os.path.join(src_l, f)
+                        df = os.path.join(target_lzdoom, f)
+                        if os.path.isfile(sf) and not os.path.isfile(df):
+                            try: shutil.copy2(sf, df)
+                            except Exception: pass
+
 def scaffold_doom_structure(target):
     if not target:
         return
@@ -337,6 +390,9 @@ def scaffold_doom_structure(target):
                                 shutil.copy2(src_f, dst_f)
                             except Exception:
                                 pass
+
+        # Preserve progress: migrate existing saves from internal memory if target saves/ is empty
+        migrate_saves_if_needed(target)
 
         files = [
             (os.path.join(target, "JAK_DODAWAC_GRY_PL.txt"), README_ROOT_PL),
@@ -406,6 +462,11 @@ def scan_wads(directory):
         pass
     return sorted(wads)
 
+def get_device_label(dev_path):
+    entry = os.path.basename(dev_path)
+    clean_name = entry.replace('_', ' ').replace('-', ' ').strip()
+    return clean_name if clean_name else entry
+
 def detect_usb():
     results = []
     search_roots = ["/media/usb", "/tmp/usb", "/mnt/usb"]
@@ -427,6 +488,7 @@ def detect_usb():
                     wads = scan_wads(doom_lg) if has_doom else []
                     results.append({
                         "path": full,
+                        "name": get_device_label(full),
                         "doom_dir": doom_lg if has_doom else os.path.join(full, "DOOM_LG"),
                         "has_doom_lg": has_doom,
                         "wad_count": len(wads),
