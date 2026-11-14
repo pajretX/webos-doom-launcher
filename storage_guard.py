@@ -489,6 +489,38 @@ def get_device_label(dev_path):
     clean_name = entry.replace('_', ' ').replace('-', ' ').strip()
     return clean_name if clean_name else entry
 
+def get_mount_info(path):
+    fs_type = "unknown"
+    is_ro = False
+    try:
+        real_p = os.path.realpath(path)
+        if os.path.isfile("/proc/mounts"):
+            with open("/proc/mounts", "r") as f:
+                for line in f:
+                    parts = line.strip().split()
+                    if len(parts) >= 4:
+                        mnt_pt = parts[1]
+                        if real_p == mnt_pt or real_p.startswith(mnt_pt.rstrip("/") + "/"):
+                            fs_type = parts[2]
+                            opts = parts[3].split(",")
+                            if "ro" in opts:
+                                is_ro = True
+    except Exception:
+        pass
+    return fs_type, is_ro
+
+def test_path_writable(path):
+    if not os.path.isdir(path):
+        return False
+    test_f = os.path.join(path, ".doom_write_test")
+    try:
+        with open(test_f, "w") as tf:
+            tf.write("w")
+        os.remove(test_f)
+        return True
+    except Exception:
+        return False
+
 def detect_usb():
     results = []
     search_roots = ["/media/usb", "/tmp/usb", "/mnt/usb"]
@@ -499,6 +531,9 @@ def detect_usb():
             for entry in os.listdir(sroot):
                 full = os.path.join(sroot, entry)
                 if os.path.isdir(full):
+                    fs_type, is_ro = get_mount_info(full)
+                    is_writable = (not is_ro) and test_path_writable(full)
+
                     # Check if mounted or valid mountpoint
                     doom_lg = os.path.join(full, "DOOM_LG")
                     has_doom = os.path.isdir(doom_lg)
@@ -513,6 +548,9 @@ def detect_usb():
                         "name": get_device_label(full),
                         "doom_dir": doom_lg if has_doom else os.path.join(full, "DOOM_LG"),
                         "has_doom_lg": has_doom,
+                        "is_writable": is_writable,
+                        "is_readonly": not is_writable,
+                        "fs_type": fs_type,
                         "wad_count": len(wads),
                         "wads": wads[:10]
                     })
@@ -638,6 +676,25 @@ def mount_smb(host=None, share=None, user=None, password=None, subdir="doom", au
 
     if rc != 0 or not is_mounted(SMB_MNT):
         return {"returnValue": False, "error": "Blad polecenia mount.cifs (kod %d). Sprawdz login, haslo lub uprawnienia udzialu." % rc}
+
+    # Test write permissions on the mounted SMB share
+    test_f = os.path.join(SMB_MNT, ".doom_write_test")
+    is_writable = False
+    try:
+        with open(test_f, "w") as tf:
+            tf.write("w")
+        os.remove(test_f)
+        is_writable = True
+    except Exception as e:
+        is_writable = False
+
+    if not is_writable:
+        unmount_smb()
+        return {
+            "returnValue": False,
+            "is_readonly": True,
+            "error": "Brak uprawnień zapisu na udziale SMB (udział zamontowany tylko do odczytu). Sprawdź uprawnienia zapisu (Read/Write) dla użytkownika '%s' na serwerze/NAS." % (user or "guest")
+        }
 
     # Bind mount into jail directories
     for app in JAILS:
@@ -909,11 +966,214 @@ def delete_package(target_subpath):
             return {"returnValue": False, "error": str(e)}
     return {"returnValue": False, "error": "Plik nie istnieje: %s" % clean_subpath}
 
+def scan_network_smb():
+    import socket, threading
+    local_ip = "192.168.1.100"
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        local_ip = s.getsockname()[0]
+        s.close()
+    except Exception:
+        pass
+
+    parts = local_ip.split(".")
+    if len(parts) != 4:
+        return {"returnValue": True, "local_ip": local_ip, "servers": []}
+
+    subnet = ".".join(parts[:3])
+    found_ips = []
+    lock = threading.Lock()
+
+    def check_ip(ip):
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(0.35)
+            res = sock.connect_ex((ip, 445))
+            sock.close()
+            if res == 0:
+                with lock:
+                    found_ips.append(ip)
+        except Exception:
+            pass
+
+    threads = []
+    for i in range(1, 255):
+        t = threading.Thread(target=check_ip, args=("%s.%d" % (subnet, i),))
+        t.daemon = True
+        threads.append(t)
+        t.start()
+
+    for t in threads:
+        t.join(timeout=0.6)
+
+    def ip_key(ip):
+        try: return [int(p) for p in ip.split(".")]
+        except: return []
+
+    sorted_ips = sorted(found_ips, key=ip_key)
+    results = []
+    for ip in sorted_ips:
+        label = ip
+        if ip == "192.168.1.72":
+            label = "192.168.1.72 (Unraid / NiNjA)"
+        results.append({"ip": ip, "label": label})
+
+    return {"returnValue": True, "local_ip": local_ip, "servers": results}
+
+def list_saves(filter_engine=None):
+    status = get_storage_status()
+    active_dir = status.get("active_dir", "")
+    if not active_dir or not os.path.isdir(active_dir):
+        return {"returnValue": True, "saves": [], "total_count": 0}
+
+    saves_list = []
+    engines = [filter_engine] if filter_engine in ["lzdoom", "crispy"] else ["lzdoom", "crispy"]
+
+    for eng in engines:
+        search_dirs = [
+            os.path.join(active_dir, "saves", eng),
+            os.path.join(active_dir, "config", eng),
+            os.path.join(active_dir, "saves"),
+        ]
+        scanned_files = set()
+
+        for sdir in search_dirs:
+            if not os.path.isdir(sdir):
+                continue
+            try:
+                for fname in sorted(os.listdir(sdir)):
+                    full_p = os.path.join(sdir, fname)
+                    if not os.path.isfile(full_p) or full_p in scanned_files:
+                        continue
+                    scanned_files.add(full_p)
+
+                    ext = os.path.splitext(fname)[1].lower()
+
+                    if eng == "lzdoom" and ext == ".zds":
+                        st = os.stat(full_p)
+                        title = fname
+                        current_map = ""
+                        comment = ""
+                        screenshot_b64 = None
+                        creation_time = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))
+
+                        try:
+                            import zipfile, base64
+                            with zipfile.ZipFile(full_p, "r") as z:
+                                namelist = z.namelist()
+                                if "info.json" in namelist:
+                                    raw_info = z.read("info.json")
+                                    try:
+                                        info_obj = json.loads(raw_info.decode("utf-8", "ignore"))
+                                        title = info_obj.get("Title") or title
+                                        current_map = info_obj.get("Current Map") or ""
+                                        comment = info_obj.get("Comment") or ""
+                                        if info_obj.get("Creation Time"):
+                                            creation_time = info_obj.get("Creation Time")
+                                    except Exception:
+                                        pass
+                                if "savepic.png" in namelist:
+                                    img_data = z.read("savepic.png")
+                                    if img_data:
+                                        screenshot_b64 = "data:image/png;base64," + base64.b64encode(img_data).decode("ascii")
+                        except Exception:
+                            pass
+
+                        size_fmt = "%.1f MB" % (st.st_size / (1024.0 * 1024.0)) if st.st_size >= 1048576 else "%.1f KB" % (st.st_size / 1024.0)
+
+                        saves_list.append({
+                            "engine": "lzdoom",
+                            "engine_label": "LZDoom (GLES)",
+                            "filename": fname,
+                            "path": full_p,
+                            "title": title,
+                            "current_map": current_map,
+                            "comment": comment,
+                            "creation_time": creation_time,
+                            "size_bytes": st.st_size,
+                            "size_fmt": size_fmt,
+                            "screenshot": screenshot_b64
+                        })
+
+                    elif eng == "crispy" and ext == ".dsg":
+                        st = os.stat(full_p)
+                        title = fname
+                        creation_time = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))
+                        try:
+                            with open(full_p, "rb") as f:
+                                raw_header = f.read(24)
+                                clean_t = raw_header.decode("ascii", errors="ignore").strip("\x00").strip()
+                                if clean_t:
+                                    title = clean_t
+                        except Exception:
+                            pass
+
+                        size_fmt = "%.1f KB" % (st.st_size / 1024.0)
+                        saves_list.append({
+                            "engine": "crispy",
+                            "engine_label": "Crispy Doom (DOS)",
+                            "filename": fname,
+                            "path": full_p,
+                            "title": title,
+                            "current_map": "",
+                            "comment": "",
+                            "creation_time": creation_time,
+                            "size_bytes": st.st_size,
+                            "size_fmt": size_fmt,
+                            "screenshot": None
+                        })
+            except Exception:
+                pass
+
+    saves_list.sort(key=lambda s: s.get("creation_time", ""), reverse=True)
+    return {"returnValue": True, "saves": saves_list, "total_count": len(saves_list)}
+
+def delete_save(file_path):
+    if not file_path or not os.path.isfile(file_path):
+        return {"returnValue": False, "error": "Plik zapisu nie istnieje: %s" % file_path}
+    ext = os.path.splitext(file_path)[1].lower()
+    if ext not in [".zds", ".dsg"]:
+        return {"returnValue": False, "error": "Niedozwolony typ pliku: %s" % ext}
+    try:
+        os.remove(file_path)
+        return {"returnValue": True, "status": "deleted", "path": file_path}
+    except Exception as e:
+        return {"returnValue": False, "error": str(e)}
+
+def delete_all_saves(engine):
+    if engine not in ["lzdoom", "crispy", "all"]:
+        return {"returnValue": False, "error": "Nieprawidlowy silnik: %s" % engine}
+    res = list_saves(engine if engine != "all" else None)
+    saves = res.get("saves", [])
+    deleted = 0
+    errors = []
+    for s in saves:
+        p = s.get("path")
+        if p and os.path.isfile(p):
+            try:
+                os.remove(p)
+                deleted += 1
+            except Exception as e:
+                errors.append(str(e))
+    return {"returnValue": True, "deleted_count": deleted, "errors": errors}
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else "status"
 
     if action in ["status", "check"]:
         print(json.dumps(get_storage_status()))
+    elif action in ["scan_net", "scan_network"]:
+        print(json.dumps(scan_network_smb()))
+    elif action in ["list_saves", "saves"]:
+        eng = sys.argv[2] if len(sys.argv) > 2 else None
+        print(json.dumps(list_saves(eng)))
+    elif action in ["delete_save"]:
+        p = sys.argv[2] if len(sys.argv) > 2 else ""
+        print(json.dumps(delete_save(p)))
+    elif action in ["delete_all_saves"]:
+        eng = sys.argv[2] if len(sys.argv) > 2 else "all"
+        print(json.dumps(delete_all_saves(eng)))
     elif action in ["mount", "mount_smb"]:
         host = sys.argv[2] if len(sys.argv) > 2 else ""
         share = sys.argv[3] if len(sys.argv) > 3 else ""
