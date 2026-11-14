@@ -1,0 +1,23 @@
+{
+  "id": "com.doom.launcher",
+  "version": "1.0.0",
+  "vendor": "Doom TV Team",
+  "type": "web",
+  "main": "index.html",
+  "title": "DOOM Launcher",
+  "icon": "icon160.png",
+  "largeIcon": "icon160.png",
+  "bgImage": "icon160.png",
+  "splashBackground": "icon160.png",
+  "iconColor": "#ef4444",
+  "bgColor": "#0b0e17",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "handlesRelaunch": true,
+  "visible": true,
+  "useGameController": true,
+  "handlesKeyEvents": true,
+  "requiredPermissions": [
+    "all"
+  ]
+}

@@ -1,0 +1,1854 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>Doom TV Launcher - webOS Edition</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    * { box-sizing: border-box; }
+    html {
+      font-size: 24px; /* global text scale (Tailwind rem-based) */
+    }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #090b10;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+
+    .tv-focus, .tv-focus-orange, .tv-focus-cyan, .tv-focus-emerald {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+      outline: none;
+    }
+    .tv-focus:focus, .tv-focus:hover {
+      outline: 2.5px solid #ef4444 !important;
+      outline-offset: 0px;
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.7) !important;
+      transform: scale(1.01);
+      z-index: 20;
+      position: relative;
+    }
+    .tv-focus-orange:focus, .tv-focus-orange:hover {
+      outline: 2.5px solid #f97316 !important;
+      outline-offset: 0px;
+      box-shadow: 0 0 14px rgba(249, 115, 22, 0.7) !important;
+      transform: scale(1.01);
+      z-index: 20;
+      position: relative;
+    }
+    .tv-focus-cyan:focus, .tv-focus-cyan:hover {
+      outline: 2.5px solid #22d3ee !important;
+      outline-offset: 0px;
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.7) !important;
+      transform: scale(1.01);
+      z-index: 20;
+      position: relative;
+    }
+    .tv-focus-emerald:focus, .tv-focus-emerald:hover {
+      outline: 2.5px solid #34d399 !important;
+      outline-offset: 0px;
+      box-shadow: 0 0 14px rgba(52, 211, 153, 0.7) !important;
+      transform: scale(1.01);
+      z-index: 20;
+      position: relative;
+    }
+
+    /* CSS Color Circles (fixes monochrome emoji on webOS) */
+    .c-dot {
+      display: inline-block;
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      vertical-align: middle;
+      margin-right: 6px;
+      flex-shrink: 0;
+    }
+    .c-green  { background-color: #22c55e; box-shadow: 0 0 6px rgba(34, 197, 94, 0.75); }
+    .c-yellow { background-color: #facc15; box-shadow: 0 0 6px rgba(250, 204, 21, 0.75); }
+    .c-red    { background-color: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.75); }
+    .c-blue   { background-color: #3b82f6; box-shadow: 0 0 6px rgba(59, 130, 246, 0.75); }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0d111a; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #ef4444; }
+
+    /* Layout Helpers for Chromium 68+ (webOS 5.x) */
+    .grid-cols-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    .grid-cols-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-cols-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .col-span-4 { grid-column: span 4 / span 4; }
+    .col-span-2 { grid-column: span 2 / span 2; }
+    .gap-2 { gap: 0.5rem; }
+    .gap-2\.5 { gap: 0.625rem; }
+    .gap-3 { gap: 0.75rem; }
+    .gap-4 { gap: 1rem; }
+
+    /* ===== READABILITY: uppercase everything, boost contrast ===== */
+    body, button, label, span, div, p, h1, h2, h3, code, input {
+      text-transform: uppercase;
+    }
+    /* Keep monospace command preview readable but still uppercase */
+    #cmd-preview { text-transform: uppercase; letter-spacing: 0.02em; }
+    /* Descriptions: brighter than the previous gray-400/500 */
+    .opt-desc { color: #cbd5e1 !important; }
+    /* Section subtitles / labels */
+    .lbl-dim { color: #cbd5e1 !important; }
+
+    /* ===== MOTION: panel switch + focus ===== */
+    .tv-focus:active, .tv-focus-orange:active, .tv-focus-cyan:active, .tv-focus-emerald:active {
+      transform: scale(0.97);
+    }
+
+    /* ===== LANGUAGE TOGGLE: red focus ring around BOTH PL and EN ===== */
+    .lang-toggle { transition: box-shadow 0.12s ease, border-color 0.12s ease; outline: none; }
+    .lang-toggle:focus, .lang-toggle.lang-focus {
+      outline: 3px solid #ef4444 !important;
+      outline-offset: 2px;
+      border-color: #ef4444 !important;
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.75) !important;
+    }
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateX(var(--panel-dx, 24px)); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .panel-enter {
+      animation: panelIn 170ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .panel-enter { animation: none !important; }
+      .tv-focus, .tv-focus-orange, .tv-focus-cyan, .tv-focus-emerald { transition: none !important; }
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden bg-[#090b10]">
+
+  <!-- TOP HEADER BAR -->
+  <header style="height: 82px; flex-shrink: 0;" class="px-5 bg-[#121622] border-b border-[#222838] flex items-center justify-between">
+    <!-- Brand -->
+    <div class="flex items-center">
+      <div class="w-11 h-11 rounded-lg bg-red-600/20 border border-red-500/50 flex items-center justify-center text-red-500 mr-3" style="box-shadow: 0 0 12px rgba(239,68,68,0.3);">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="9" cy="10" r="1.4" fill="currentColor" stroke="none"></circle><circle cx="15" cy="10" r="1.4" fill="currentColor" stroke="none"></circle><path d="M8 15.5c1.2 1 2.5 1.5 4 1.5s2.8-.5 4-1.5"></path></svg>
+      </div>
+      <div>
+        <div class="font-bold tracking-wider text-white text-base flex items-center">
+          <span>DOOM LAUNCHER</span>
+          <span class="ml-2 text-[11px] px-2 py-0.5 rounded bg-red-600/30 text-red-400 border border-red-500/30">webOS TV</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Main View Tabs -->
+    <nav class="flex items-center bg-[#090b10] p-1 rounded-xl border border-[#222838]">
+      <button id="nav-tab-play" type="button" onclick="setView('play')" tabindex="0" class="tv-focus px-4 py-1.5 rounded-lg text-xs font-bold tracking-wide bg-red-600 text-white mr-1 flex items-center">
+        <svg class="mr-1.5" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4M8 9v4"></path><path d="M15.5 12h.01M17.5 10h.01"></path><path d="M17.3 5H6.7A4.7 4.7 0 0 0 2 9.7v4.6A4.7 4.7 0 0 0 6.7 19h10.6a4.7 4.7 0 0 0 4.7-4.7V9.7A4.7 4.7 0 0 0 17.3 5Z"></path></svg>
+        <span data-i18n="nav_play">GRAJ</span>
+      </button>
+      <button id="nav-tab-controls" type="button" onclick="setView('controls')" tabindex="0" class="tv-focus px-4 py-1.5 rounded-lg text-xs font-bold tracking-wide bg-[#1b2133] text-gray-200 border border-[#2b3450] hover:text-white mr-1 flex items-center">
+        <svg class="mr-1.5" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"></circle><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1"></path></svg>
+        <span data-i18n="nav_controls">STEROWANIE</span>
+      </button>
+      <button id="nav-tab-storage" type="button" onclick="setView('storage')" tabindex="0" class="tv-focus px-4 py-1.5 rounded-lg text-xs font-bold tracking-wide bg-[#1b2133] text-gray-200 border border-[#2b3450] hover:text-white mr-1 flex items-center">
+        <svg class="mr-1.5" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg>
+        <span data-i18n="nav_storage">USB / SMB</span>
+      </button>
+      <button id="nav-tab-downloader" type="button" onclick="setView('downloader')" tabindex="0" class="tv-focus px-4 py-1.5 rounded-lg text-xs font-bold tracking-wide bg-[#1b2133] text-gray-200 border border-[#2b3450] hover:text-white flex items-center">
+        <svg class="mr-1.5" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M4 20h16"></path></svg>
+        <span data-i18n="nav_download">POBIERALNIA</span>
+      </button>
+    </nav>
+
+    <!-- Right Controls: Engine + Single Language Toggle -->
+    <div class="flex items-center">
+      <div class="flex bg-[#090b10] p-1 rounded-xl border border-[#222838] mr-3">
+        <button id="engine-lzdoom" type="button" onclick="setEngine('lzdoom')" tabindex="0" class="tv-focus px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white mr-1 flex items-center">
+          <svg class="mr-1.5" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1.5 3 4 4.5 4 8a4 4 0 0 1-8 0c0-3.5 2.5-5 4-8Z"></path><path d="M9 20c1.5-1.5 4.5-1.5 6 0"></path></svg>
+          LZDoom <span class="opacity-75 font-normal ml-1">(GLES)</span>
+        </button>
+        <button id="engine-crispy" type="button" onclick="setEngine('crispy')" tabindex="0" class="tv-focus px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1b2133] text-gray-200 border border-[#2b3450] hover:text-white flex items-center">
+          <svg class="mr-1.5" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z"></path></svg>
+          Crispy Doom <span class="opacity-75 font-normal ml-1">(DOS 60fps)</span>
+        </button>
+      </div>
+
+      <!-- Single Language Toggle Button -->
+      <button id="lang-toggle" type="button" onclick="toggleLang()" tabindex="0" class="lang-toggle flex items-center bg-[#090b10] p-1 rounded-xl border border-[#222838] text-xs font-bold cursor-pointer">
+        <span id="lang-badge-pl" class="px-2.5 py-1 rounded-lg bg-red-600 text-white mr-1">PL</span>
+        <span id="lang-badge-en" class="px-2.5 py-1 rounded-lg bg-[#1b2133] text-gray-200 border border-[#2b3450]">EN</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN VIEW CONTAINER -->
+  <main style="flex: 1 1 0%; min-height: 0; overflow: hidden;" class="p-4 flex flex-col">
+
+    <!-- VIEW 1: GRAJ (3-Column 16:9 TV Dashboard) -->
+    <div id="view-play" style="height: 100%; min-height: 0;" class="grid grid-cols-12 gap-4">
+
+      <!-- COLUMN 1: IWAD + MEGAWAD -->
+      <div class="col-span-4 flex flex-col min-h-0 bg-[#121622] border border-[#222838] rounded-2xl p-3.5" style="overflow: hidden;">
+        
+        <!-- 1. Gra Bazowa (IWAD) -->
+        <div style="flex-shrink: 0;" class="mb-2 flex flex-col min-h-0" style="max-height: 42%;">
+          <div class="flex items-center justify-between mb-1.5 px-1">
+            <h2 class="text-xs font-bold tracking-wider text-gray-300 uppercase flex items-center">
+              <span class="w-2.5 h-2.5 rounded-full bg-red-500 mr-2" style="box-shadow: 0 0 8px #ef4444;"></span>
+              <span data-i18n="sec1_title">1. Gra Bazowa (IWAD)</span>
+            </h2>
+            <span id="iwad-badge" class="text-[13px] text-red-400 font-mono font-bold">DOOM.WAD</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 overflow-y-auto p-1.5" style="flex: 1 1 0%; min-height: 0; align-content: start;">
+            <label id="first-iwad" tabindex="0" class="tv-focus cursor-pointer bg-[#181e2e] border border-red-900/40 rounded-xl p-2 flex flex-col justify-between">
+              <input type="radio" name="iwad" value="DOOM.WAD" checked onchange="updateConfig()" class="hidden">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-white">DOOM</span>
+                <span class="iwad-dot w-4 h-4 rounded-full border-2 border-red-500 flex items-center justify-center bg-red-500">
+                  <span class="w-2 h-2 rounded-full bg-white"></span>
+                </span>
+              </div>
+              <span class="text-[13px] text-gray-300 mt-1 truncate">Ultimate (1993)</span>
+            </label>
+
+            <label tabindex="0" class="tv-focus cursor-pointer bg-[#181e2e] border border-red-900/40 rounded-xl p-2 flex flex-col justify-between">
+              <input type="radio" name="iwad" value="DOOM2.WAD" onchange="updateConfig()" class="hidden">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-white">DOOM II</span>
+                <span class="iwad-dot w-4 h-4 rounded-full border-2 border-red-500/70 flex items-center justify-center bg-red-950/40"></span>
+              </div>
+              <span class="text-[13px] text-gray-300 mt-1 truncate">Hell on Earth</span>
+            </label>
+
+            <label tabindex="0" class="tv-focus cursor-pointer bg-[#181e2e] border border-red-900/40 rounded-xl p-2 flex flex-col justify-between">
+              <input type="radio" name="iwad" value="PLUTONIA.WAD" onchange="updateConfig()" class="hidden">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-white">Plutonia</span>
+                <span class="iwad-dot w-4 h-4 rounded-full border-2 border-red-500/70 flex items-center justify-center bg-red-950/40"></span>
+              </div>
+              <span class="text-[13px] text-gray-300 mt-1 truncate">Final Doom</span>
+            </label>
+
+            <label tabindex="0" class="tv-focus cursor-pointer bg-[#181e2e] border border-red-900/40 rounded-xl p-2 flex flex-col justify-between">
+              <input type="radio" name="iwad" value="TNT.WAD" onchange="updateConfig()" class="hidden">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-white">TNT</span>
+                <span class="iwad-dot w-4 h-4 rounded-full border-2 border-red-500/70 flex items-center justify-center bg-red-950/40"></span>
+              </div>
+              <span class="text-[13px] text-gray-300 mt-1 truncate">Evilution</span>
+            </label>
+
+            <label tabindex="0" class="tv-focus cursor-pointer bg-[#181e2e] border border-red-900/40 rounded-xl p-2 flex flex-col justify-between">
+              <input type="radio" name="iwad" value="NERVE.WAD" onchange="updateConfig()" class="hidden">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-white">No Rest...</span>
+                <span class="iwad-dot w-4 h-4 rounded-full border-2 border-red-500/70 flex items-center justify-center bg-red-950/40"></span>
+              </div>
+              <span class="text-[13px] text-gray-300 mt-1 truncate" data-i18n="iwad_nerve">Dodatek Doom II</span>
+            </label>
+
+            <label tabindex="0" class="tv-focus cursor-pointer bg-[#181e2e] border border-red-900/40 rounded-xl p-2 flex flex-col justify-between">
+              <input type="radio" name="iwad" value="MASTERLEVELS.WAD" onchange="updateConfig()" class="hidden">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-white">Master Lvl</span>
+                <span class="iwad-dot w-4 h-4 rounded-full border-2 border-red-500/70 flex items-center justify-center bg-red-950/40"></span>
+              </div>
+              <span class="text-[13px] text-gray-300 mt-1 truncate">Id Levels</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 2. Kampania / Megawad (Internal Scroll + safe horizontal padding) -->
+        <div class="flex flex-col flex-1 min-h-0 border-t border-[#202738] pt-2.5">
+          <div class="flex items-center justify-between mb-1.5 px-1" style="flex-shrink: 0;">
+            <h2 class="text-xs font-bold tracking-wider text-gray-300 uppercase flex items-center">
+              <span class="w-2.5 h-2.5 rounded-full bg-orange-500 mr-2" style="box-shadow: 0 0 8px #f97316;"></span>
+              <span data-i18n="sec2_title">2. Kampania / Megawad</span>
+            </h2>
+            <span id="megawad-badge" class="text-[13px] text-orange-400 font-mono font-bold truncate max-w-[170px]">Czysta Gra</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 overflow-y-auto p-2" style="flex: 1 1 0%; min-height: 0; align-content: start;">
+            <label tabindex="0" class="tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]">
+              <input type="radio" name="megawad" value="" checked onchange="updateConfig()" class="hidden">
+              <span class="font-semibold text-sm text-white truncate" data-i18n="mw_pure">⭐ Czysta Gra</span>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500 flex items-center justify-center bg-orange-500 flex-shrink-0">
+                <span class="w-2 h-2 rounded-full bg-white"></span>
+              </span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="lzdoom">
+              <input type="radio" name="megawad" value="Eviternity.wad" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">Eviternity</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_evit1">32 poziomy OTEX</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="lzdoom">
+              <input type="radio" name="megawad" value="Eviternity_II.wad" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">Eviternity II</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_evit2">37 poziomów OTEX</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="all">
+              <input type="radio" name="megawad" value="btsx_e1a.wad;btsx_e1b.wad" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">BTSX (E1)</span>
+                <span class="text-[13px] text-gray-300 block truncate">Sci-Fi Retro</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="all">
+              <input type="radio" name="megawad" value="btsx_e2a.wad;btsx_e2b.wad" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">BTSX (E2)</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_btsx2">Epizod 2</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="all">
+              <input type="radio" name="megawad" value="aaliens_v1_2.wad" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">Ancient Aliens</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_aliens">Psychodela & Kosmici</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="all">
+              <input type="radio" name="megawad" value="gd.wad" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">Going Down</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_gd">32 piętra</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="all">
+              <input type="radio" name="megawad" value="D64D2_v1.4.wad;d64d2_bar_ws.wad" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">Doom 64 D2</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_d64">Port N64 16:9</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="all" data-iwad="DOOM.WAD">
+              <input type="radio" name="megawad" value="SIGIL_COMPAT_v1_2.wad" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">SIGIL</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_sigil1">Romero (Ep. 5)</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="all" data-iwad="DOOM.WAD">
+              <input type="radio" name="megawad" value="SIGIL_II_V1_0.WAD" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">SIGIL II</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_sigil2">Romero (Ep. 6)</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="lzdoom">
+              <input type="radio" name="megawad" value="mods/Ashes2063Enriched2_23.pk3" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">Ashes 2063</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_ashes1">Total Conv.</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+
+            <label tabindex="0" class="megawad-item tv-focus-orange cursor-pointer bg-[#181c2b] border border-orange-950/60 rounded-xl p-2 flex items-center justify-between text-[13px]" data-engine="lzdoom">
+              <input type="radio" name="megawad" value="mods/AshesAfterglow1_16.pk3" onchange="updateConfig()" class="hidden">
+              <div class="min-w-0 pr-1">
+                <span class="font-semibold text-sm text-white block truncate">Ashes 2</span>
+                <span class="text-[13px] text-gray-300 block truncate" data-i18n="mw_ashes2">Afterglow</span>
+              </div>
+              <span class="megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- COLUMN 2: AUDIO (CYAN) + ENGINE OPTIONS (EMERALD) -->
+      <div class="col-span-4 flex flex-col min-h-0 bg-[#121622] border border-[#222838] rounded-2xl p-3.5" style="overflow: hidden;">
+        
+        <!-- 3. Dzwiek (Cyan Section Consistency) -->
+        <div class="mb-2 flex flex-col min-h-0" style="flex-shrink: 0; max-height: 42%;">
+          <h2 class="text-xs font-bold tracking-wider text-gray-300 uppercase mb-1.5 px-1 flex items-center">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 mr-2" style="box-shadow: 0 0 8px #22d3ee;"></span>
+            <span data-i18n="sec3_title">3. DźWIĘK & MUZYKA</span>
+          </h2>
+          <div class="grid grid-cols-2 gap-2.5 p-1.5 overflow-y-auto" style="flex: 1 1 0%; min-height: 0; align-content: start;">
+            <!-- Music -->
+            <div>
+              <label tabindex="0" class="tv-focus-cyan cursor-pointer flex items-center justify-between bg-[#181e2e] px-2.5 py-1.5 rounded-xl border border-cyan-950/60 text-xs mb-1.5">
+                <div class="flex items-center min-w-0 pr-1">
+                  <span class="audio-music-dot w-4 h-4 rounded-full border-2 border-cyan-400 flex items-center justify-center bg-cyan-400 flex-shrink-0 mr-2">
+                    <span class="w-2 h-2 rounded-full bg-white"></span>
+                  </span>
+                  <input type="radio" name="music_source" value="sc55" checked onchange="updateConfig()" class="hidden">
+                  <span class="text-white font-medium truncate">Roland SC-55</span>
+                </div>
+                <span class="text-[12px] bg-cyan-500/20 text-cyan-300 px-1.5 py-0.5 rounded flex-shrink-0">OGG</span>
+              </label>
+
+              <label tabindex="0" class="tv-focus-cyan cursor-pointer flex items-center justify-between bg-[#181e2e] px-2.5 py-1.5 rounded-xl border border-cyan-950/60 text-xs mb-1.5">
+                <div class="flex items-center min-w-0 pr-1">
+                  <span class="audio-music-dot w-4 h-4 rounded-full border-2 border-cyan-500/70 flex items-center justify-center bg-cyan-950/40 flex-shrink-0 mr-2"></span>
+                  <input type="radio" name="music_source" value="opl" onchange="updateConfig()" class="hidden">
+                  <span class="text-white font-medium truncate">OPL3 FM</span>
+                </div>
+                <span class="text-[12px] text-gray-300 flex-shrink-0">1993</span>
+              </label>
+
+              <label tabindex="0" class="tv-focus-cyan cursor-pointer flex items-center justify-between bg-[#181e2e] px-2.5 py-1.5 rounded-xl border border-cyan-950/60 text-xs">
+                <div class="flex items-center min-w-0 pr-1">
+                  <span class="audio-music-dot w-4 h-4 rounded-full border-2 border-cyan-500/70 flex items-center justify-center bg-cyan-950/40 flex-shrink-0 mr-2"></span>
+                  <input type="radio" name="music_source" value="custom" onchange="updateConfig()" class="hidden">
+                  <span class="text-white font-medium truncate" data-i18n="audio_music_custom">Z megawada</span>
+                </div>
+                <span class="text-[12px] text-gray-300 flex-shrink-0">Auto</span>
+              </label>
+            </div>
+
+            <!-- SFX -->
+            <div>
+              <label tabindex="0" class="tv-focus-cyan cursor-pointer flex items-center justify-between bg-[#181e2e] px-2.5 py-2 rounded-xl border border-cyan-950/60 text-xs mb-1.5">
+                <div class="flex items-center min-w-0 pr-1">
+                  <span class="audio-sfx-dot w-4 h-4 rounded-full border-2 border-cyan-400 flex items-center justify-center bg-cyan-400 flex-shrink-0 mr-2">
+                    <span class="w-2 h-2 rounded-full bg-white"></span>
+                  </span>
+                  <input type="radio" name="sfx_source" value="pk_hq" checked onchange="updateConfig()" class="hidden">
+                  <span class="text-white font-medium truncate">Perkristian HQ</span>
+                </div>
+                <span class="text-[12px] bg-cyan-500/20 text-cyan-300 px-1.5 py-0.5 rounded flex-shrink-0">Hi-Fi</span>
+              </label>
+
+              <label tabindex="0" class="tv-focus-cyan cursor-pointer flex items-center justify-between bg-[#181e2e] px-2.5 py-2 rounded-xl border border-cyan-950/60 text-xs">
+                <div class="flex items-center min-w-0 pr-1">
+                  <span class="audio-sfx-dot w-4 h-4 rounded-full border-2 border-cyan-500/70 flex items-center justify-center bg-cyan-950/40 flex-shrink-0 mr-2"></span>
+                  <input type="radio" name="sfx_source" value="classic" onchange="updateConfig()" class="hidden">
+                  <span class="text-white font-medium truncate" data-i18n="audio_sfx_classic">Klasyczne SFX</span>
+                </div>
+                <span class="text-[12px] text-gray-300 flex-shrink-0">11 kHz</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Opcje Silnika (Unified Neutral Title + Emerald Theme for BOTH engines) -->
+        <div class="flex flex-col flex-1 min-h-0 border-t border-[#202738] pt-2.5">
+          <!-- LZDoom Panel -->
+          <div id="mods-section" class="flex flex-col flex-1 min-h-0">
+            <div class="flex items-center justify-between mb-1.5 px-1" style="flex-shrink: 0;">
+              <h2 class="text-xs font-bold tracking-wider text-gray-300 uppercase flex items-center">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 mr-2" style="box-shadow: 0 0 8px #34d399;"></span>
+                <span data-i18n="sec4_lz_title">4. Mody & Grafika LZDoom</span>
+              </h2>
+              <span id="res-badge" class="text-[13px] text-emerald-400 font-mono font-bold">720p • 16:9</span>
+            </div>
+
+            <div class="overflow-y-auto p-2" style="flex: 1 1 0%; min-height: 0;">
+              <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#181e2e] border border-emerald-950/60 p-2 rounded-xl flex items-center justify-between text-[13px]">
+                  <div class="min-w-0 pr-1">
+                    <span class="font-bold text-sm text-white block truncate" data-i18n="mod_voxel_title">Voxel Doom 3D</span>
+                    <span class="text-[13px] text-gray-300 block truncate" data-i18n="mod_voxel_desc">Modele 3D</span>
+                  </div>
+                  <input type="checkbox" id="mod-voxel" checked onchange="updateConfig()" class="hidden">
+                  <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+                </label>
+
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#181e2e] border border-emerald-950/60 p-2 rounded-xl flex items-center justify-between text-[13px]">
+                  <div class="min-w-0 pr-1">
+                    <span class="font-bold text-sm text-white block truncate">Brutal Doom v21</span>
+                    <span class="text-[13px] text-gray-300 block truncate" data-i18n="mod_brutal_desc">Gore & Odrzut</span>
+                  </div>
+                  <input type="checkbox" id="mod-brutal" onchange="updateConfig()" class="hidden">
+                  <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500/70 flex items-center justify-center bg-emerald-950/40 flex-shrink-0 text-white text-[10px] font-bold"></span>
+                </label>
+
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#181e2e] border border-emerald-950/60 p-2 rounded-xl flex items-center justify-between text-[13px]">
+                  <div class="min-w-0 pr-1">
+                    <span class="font-bold text-sm text-white block truncate">Smooth Doom</span>
+                    <span class="text-[13px] text-gray-300 block truncate" data-i18n="mod_smooth_desc">Płynne animacje</span>
+                  </div>
+                  <input type="checkbox" id="mod-smooth" onchange="updateConfig()" class="hidden">
+                  <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500/70 flex items-center justify-center bg-emerald-950/40 flex-shrink-0 text-white text-[10px] font-bold"></span>
+                </label>
+
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#181e2e] border border-emerald-950/60 p-2 rounded-xl flex items-center justify-between text-[13px]">
+                  <div class="min-w-0 pr-1">
+                    <span class="font-bold text-sm text-white block truncate">DHTP Textures</span>
+                    <span class="text-[13px] text-gray-300 block truncate" data-i18n="mod_dhtp_desc">Tekstury HD</span>
+                  </div>
+                  <input type="checkbox" id="mod-dhtp" onchange="updateConfig()" class="hidden">
+                  <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500/70 flex items-center justify-center bg-emerald-950/40 flex-shrink-0 text-white text-[10px] font-bold"></span>
+                </label>
+              </div>
+
+              <!-- Video Options (Styled Emerald Radios & Checkboxes) -->
+              <div class="grid grid-cols-2 gap-2.5 mb-2">
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer flex items-center justify-between bg-[#1b2133] px-2.5 py-1.5 rounded-xl border border-emerald-950/60 text-xs">
+                  <span class="text-white font-medium truncate">720p (60 FPS)</span>
+                  <input type="radio" name="lz_res" value="720p" checked onchange="updateConfig()" class="hidden">
+                  <span class="sec4-res-dot w-4 h-4 rounded-full border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0">
+                    <span class="w-2 h-2 rounded-full bg-white"></span>
+                  </span>
+                </label>
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer flex items-center justify-between bg-[#1b2133] px-2.5 py-1.5 rounded-xl border border-emerald-950/60 text-xs">
+                  <span class="text-white font-medium truncate">1080p Native</span>
+                  <input type="radio" name="lz_res" value="1080p" onchange="updateConfig()" class="hidden">
+                  <span class="sec4-res-dot w-4 h-4 rounded-full border-2 border-emerald-500/70 flex items-center justify-center bg-emerald-950/40 flex-shrink-0"></span>
+                </label>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5 mb-2">
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer flex items-center justify-between bg-[#1b2133] px-2.5 py-1.5 rounded-xl border border-emerald-950/60 text-xs">
+                  <span class="text-white font-medium truncate" data-i18n="gfx_filter_none">Ostre Piksele</span>
+                  <input type="radio" name="lz_filter" value="none" checked onchange="updateConfig()" class="hidden">
+                  <span class="sec4-flt-dot w-4 h-4 rounded-full border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0">
+                    <span class="w-2 h-2 rounded-full bg-white"></span>
+                  </span>
+                </label>
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer flex items-center justify-between bg-[#1b2133] px-2.5 py-1.5 rounded-xl border border-emerald-950/60 text-xs">
+                  <span class="text-white font-medium truncate" data-i18n="gfx_filter_smooth">Wygładzone GL</span>
+                  <input type="radio" name="lz_filter" value="trilinear" onchange="updateConfig()" class="hidden">
+                  <span class="sec4-flt-dot w-4 h-4 rounded-full border-2 border-emerald-500/70 flex items-center justify-center bg-emerald-950/40 flex-shrink-0"></span>
+                </label>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 px-2.5 py-1.5 rounded-xl flex items-center justify-between text-[13px]">
+                  <span class="text-white font-medium truncate pr-1" data-i18n="gfx_lights_title">Dyn. Światła</span>
+                  <input type="checkbox" id="lz-dynlights" checked onchange="updateConfig()" class="hidden">
+                  <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+                </label>
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 px-2.5 py-1.5 rounded-xl flex items-center justify-between text-[13px]">
+                  <span class="text-white font-medium truncate pr-1" data-i18n="gfx_fx_title">Bloom & Cienie</span>
+                  <input type="checkbox" id="lz-extra-fx" checked onchange="updateConfig()" class="hidden">
+                  <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+                </label>
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 px-2.5 py-1.5 rounded-xl flex items-center justify-between text-[13px]">
+                  <span class="text-white font-medium truncate pr-1" data-i18n="gfx_vsync_title">V-Sync 60 Hz</span>
+                  <input type="checkbox" id="lz-vsync" checked onchange="updateConfig()" class="hidden">
+                  <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+                </label>
+                <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 px-2.5 py-1.5 rounded-xl flex items-center justify-between text-[13px]">
+                  <span class="text-white font-medium truncate pr-1" data-i18n="gfx_widescreen_title">Format 16:9</span>
+                  <input type="checkbox" id="lz-widescreen" checked onchange="updateConfig()" class="hidden">
+                  <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Crispy Doom Panel (Same Neutral Header Text + Same Emerald Theme) -->
+          <div id="crispy-section" class="hidden flex flex-col flex-1 min-h-0">
+            <div class="flex items-center justify-between mb-1.5 px-1" style="flex-shrink: 0;">
+              <h2 class="text-xs font-bold tracking-wider text-gray-300 uppercase flex items-center">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 mr-2" style="box-shadow: 0 0 8px #34d399;"></span>
+                <span data-i18n="sec4_crispy_title">4. Opcje Crispy Doom</span>
+              </h2>
+              <span class="text-[13px] text-emerald-400 font-mono font-bold">DOS Retro+</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 overflow-y-auto p-2" style="flex: 1 1 0%; min-height: 0; align-content: start;">
+              <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 p-2.5 rounded-xl flex items-center justify-between text-[13px]">
+                <span class="font-bold text-white truncate pr-1" data-i18n="cr_fps_title">60 FPS Uncapped</span>
+                <input type="checkbox" id="cr-uncapped" checked onchange="updateConfig()" class="hidden">
+                <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+              </label>
+              <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 p-2.5 rounded-xl flex items-center justify-between text-[13px]">
+                <span class="font-bold text-white truncate pr-1" data-i18n="cr_blood_title">Kolorowa Krew</span>
+                <input type="checkbox" id="cr-blood" checked onchange="updateConfig()" class="hidden">
+                <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+              </label>
+              <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 p-2.5 rounded-xl flex items-center justify-between text-[13px]">
+                <span class="font-bold text-white truncate pr-1" data-i18n="cr_corpses_title">Losowe Zwłoki</span>
+                <input type="checkbox" id="cr-corpses" checked onchange="updateConfig()" class="hidden">
+                <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+              </label>
+              <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 p-2.5 rounded-xl flex items-center justify-between text-[13px]">
+                <span class="font-bold text-white truncate pr-1" data-i18n="cr_hud_title">Kolorowy HUD</span>
+                <input type="checkbox" id="cr-hud" checked onchange="updateConfig()" class="hidden">
+                <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+              </label>
+              <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 p-2.5 rounded-xl flex items-center justify-between text-[13px]">
+                <span class="font-bold text-white truncate pr-1" data-i18n="cr_snd_title">Pełne Dźwięki</span>
+                <input type="checkbox" id="cr-fullsnd" checked onchange="updateConfig()" class="hidden">
+                <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+              </label>
+              <label tabindex="0" class="tv-focus-emerald cursor-pointer bg-[#1b2133] border border-emerald-950/60 p-2.5 rounded-xl flex items-center justify-between text-[13px]">
+                <span class="font-bold text-white truncate pr-1" data-i18n="cr_wide_title">Ekran 16:9</span>
+                <input type="checkbox" id="cr-widescreen" checked onchange="updateConfig()" class="hidden">
+                <span class="sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold">✓</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- COLUMN 3: SUMMARY & LAUNCH COCKPIT -->
+      <div class="col-span-4 flex flex-col min-h-0 bg-[#121622] border border-[#222838] rounded-2xl p-4" style="overflow: hidden;">
+        
+        <div class="space-y-2.5 flex-1 min-h-0 overflow-y-auto pr-1">
+          <div class="flex items-center justify-between border-b border-[#242c3f] pb-2">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider" data-i18n="sum_header">Podsumowanie</h3>
+            <span id="summary-engine" class="text-xs px-2.5 py-0.5 rounded bg-red-600/30 text-red-400 border border-red-500/30 font-mono font-bold">LZDOOM (720p)</span>
+          </div>
+
+          <div class="space-y-1.5 text-sm">
+            <div class="flex justify-between py-1 border-b border-[#202738]">
+              <span class="text-gray-300" data-i18n="sum_iwad_lbl">GRA BAZOWA:</span>
+              <span id="sum-iwad" class="font-bold text-white">DOOM.WAD</span>
+            </div>
+            <div class="flex justify-between py-1 border-b border-[#202738]">
+              <span class="text-gray-300" data-i18n="sum_mw_lbl">MEGAWAD • KAMPANIA:</span>
+              <span id="sum-megawad" class="font-bold text-orange-400">Czysta Gra</span>
+            </div>
+            <div class="flex justify-between py-1 border-b border-[#202738]">
+              <span class="text-gray-300" data-i18n="sum_music_lbl">ŚCIEŻKA DŹWIĘKOWA:</span>
+              <span id="sum-music" class="font-bold text-cyan-400">Roland SC-55</span>
+            </div>
+            <div class="flex justify-between py-1 border-b border-[#202738]">
+              <span class="text-gray-300" data-i18n="sum_sfx_lbl">EFEKTY SFX:</span>
+              <span id="sum-sfx" class="font-bold text-cyan-400">Perkristian HQ</span>
+            </div>
+            <div class="flex justify-between py-1 border-b border-[#202738]">
+              <span class="text-gray-300" data-i18n="sum_video_lbl">PROFIL WIDEO:</span>
+              <span id="sum-video" class="font-bold text-emerald-400">720p • 16:9 • V-Sync</span>
+            </div>
+
+            <div class="pt-1">
+              <span class="text-gray-300 block mb-1.5" data-i18n="sum_mods_lbl">AKTYWNE MODY:</span>
+              <div id="sum-mods" class="flex flex-wrap"></div>
+            </div>
+          </div>
+
+          <div class="pt-1">
+            <span class="text-[13px] text-gray-300 font-mono block mb-1" data-i18n="sum_cmd_lbl">PARAMETRY URUCHOMIENIA:</span>
+            <div id="cmd-preview" class="p-2.5 bg-[#090b10] border border-[#202738] rounded-lg text-[15px] font-mono text-gray-100 break-all leading-snug max-h-40 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Action: Big Launch Button -->
+        <div class="pt-3 border-t border-[#202738] space-y-2" style="flex-shrink: 0;">
+          <div id="launch-toast" class="hidden text-center text-xs py-2 px-3 rounded-lg bg-green-500/20 text-green-300 border border-green-500/30 font-medium" data-i18n="toast_msg">
+            Wysyłanie polecenia uruchomienia do TV...
+          </div>
+
+          <button id="launch-btn" type="button" onclick="triggerLaunch()" tabindex="0" class="tv-focus w-full py-4 rounded-xl bg-gradient-to-r from-red-600 to-orange-600 text-white font-bold text-lg tracking-wider flex items-center justify-center cursor-pointer" style="box-shadow: 0 0 25px rgba(239,68,68,0.45);">
+            <span class="mr-2" data-i18n="btn_launch">URUCHOM GRĘ</span>
+            <span>▶</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- VIEW 2: STEROWANIE (CONTROLS REFERENCE) -->
+    <div id="view-controls" class="hidden" style="height: 100%; min-height: 0; overflow: hidden;">
+      <!-- Column legend: LEFT = gamepad, RIGHT = TV remote -->
+      <div class="flex items-center gap-3 mb-3" style="flex-shrink: 0;">
+        <span class="text-sm font-bold px-3 py-1 rounded-lg bg-[#1b2133] text-gray-200 border border-[#2b3450]" data-i18n="ctrl_col_gamepad_lbl">STEROWANIE PADEM</span>
+        <span class="text-sm font-bold px-3 py-1 rounded-lg bg-[#1b2133] text-gray-200 border border-[#2b3450]" data-i18n="ctrl_col_remote_lbl">STEROWANIE PILOTEM TV</span>
+        <span class="ml-auto text-xs text-gray-300 flex items-center" data-i18n="ctrl_scroll_hint">
+          <svg class="mr-1.5 flex-shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg> ↑↓ PRZEWIŃ &nbsp;•&nbsp; ←→ ZMIEŃ KOLUMNĘ
+        </span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-6" style="min-height: 0; height: calc(100% - 2.6rem);">
+        <!-- Gamepad (scrollable list) -->
+        <div tabindex="0" id="ctrl-pad-card" class="tv-focus bg-[#121622] border border-[#222838] rounded-2xl p-5 flex flex-col gap-4" style="min-height: 0; overflow-y: auto;">
+          <div>
+            <div class="flex items-center justify-between border-b border-[#202738] pb-3 mb-4">
+              <h3 class="text-base font-bold text-white flex items-center">
+                <svg class="mr-2 flex-shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4M8 9v4"></path><path d="M15.5 12h.01M17.5 10h.01"></path><path d="M17.3 5H6.7A4.7 4.7 0 0 0 2 9.7v4.6A4.7 4.7 0 0 0 6.7 19h10.6a4.7 4.7 0 0 0 4.7-4.7V9.7A4.7 4.7 0 0 0 17.3 5Z"></path></svg> <span data-i18n="ctrl_xbox_head">Pad Xbox (Wariant 2 - Twin-Stick FPS)</span>
+              </h3>
+              <span class="text-xs px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">Analog Axes OK</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-[13px]">
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 mb-1 flex items-center"><svg class="mr-1.5 flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg><span data-i18n="ctrl_lstick_lbl">Lewa Gałka:</span></span>
+                <span class="font-bold text-white text-base" data-i18n="ctrl_lstick_val">Ruch (Przód / Tył / Strafe)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 mb-1 flex items-center"><svg class="mr-1.5 flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg><span data-i18n="ctrl_rstick_lbl">Prawa Gałka:</span></span>
+                <span class="font-bold text-white text-base" data-i18n="ctrl_rstick_val">Płynny Obrót & Rozglądanie</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 block mb-1" data-i18n="ctrl_rt_lbl">Prawy Trigger (RT):</span>
+                <span class="font-bold text-red-400 text-base" data-i18n="ctrl_rt_val">Strzał / Atak (+attack)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 block mb-1" data-i18n="ctrl_lt_lbl">Lewy Trigger (LT) / L3:</span>
+                <span class="font-bold text-amber-400 text-base" data-i18n="ctrl_lt_val">Sprint / Bieg (+speed)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 flex items-center mb-1"><span class="c-dot c-green"></span><span data-i18n="ctrl_a_lbl">Przycisk A:</span></span>
+                <span class="font-bold text-green-400 text-base" data-i18n="ctrl_a_val">Skok (+jump)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 flex items-center mb-1"><span class="c-dot c-red"></span><span data-i18n="ctrl_b_lbl">Przycisk B / R3:</span></span>
+                <span class="font-bold text-white text-base block" data-i18n="ctrl_b_line1">Anuluj w Menu</span>
+                <span class="text-[13px] text-purple-300 font-semibold block mt-0.5" data-i18n="ctrl_b_line2">Kucaj (Tylko w LZDoom)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 flex items-center mb-1"><span class="c-dot c-blue"></span><span data-i18n="ctrl_x_lbl">Przycisk X:</span></span>
+                <span class="font-bold text-blue-400 text-base" data-i18n="ctrl_x_val">Użyj / Otwórz Drzwi (+use)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 flex items-center mb-1"><span class="c-dot c-yellow"></span><span data-i18n="ctrl_y_lbl">Przycisk Y / Back:</span></span>
+                <span class="font-bold text-yellow-400 text-base" data-i18n="ctrl_y_val">Automapa</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d] col-span-2 flex justify-between items-center">
+                <span class="text-gray-300 flex items-center" data-i18n="ctrl_lbrb_lbl">Bumpery LB / RB:</span>
+                <span class="font-bold text-purple-300 text-base" data-i18n="ctrl_lb_rb_val">Poprzednia / Następna Broń</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d] col-span-2 flex justify-between items-center">
+                <span class="text-gray-300 flex items-center" data-i18n="ctrl_ltrt_lbl">LB / RB (w launcherze):</span>
+                <span class="font-bold text-amber-300 text-base" data-i18n="ctrl_ltrt_val">Poprzedni / Następny Panel</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-[#181c2b] border border-purple-500/30 text-xs text-gray-300 leading-relaxed" data-i18n="ctrl_crouch_note">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-2px" class="text-amber-300"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg> <b>Kucanie:</b> Dostępne wyłącznie w <b>LZDoom</b> (klawisz B / R3). Silnik <b>Crispy Doom</b> wiernie zachowuje fizykę klasycznego DOS Doom (1993), w którym kucanie nie istniało.
+          </div>
+        </div>
+
+        <!-- LG Magic Remote (scrollable list) -->
+        <div tabindex="0" id="ctrl-remote-card" class="tv-focus bg-[#121622] border border-[#222838] rounded-2xl p-5 flex flex-col gap-4" style="min-height: 0; overflow-y: auto;">
+          <div>
+            <div class="flex items-center justify-between border-b border-[#202738] pb-3 mb-4">
+              <h3 class="text-base font-bold text-white flex items-center">
+                <svg class="mr-2 flex-shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="20" rx="3"></rect><path d="M12 6h.01M12 10h.01M12 14h.01"></path></svg> <span data-i18n="ctrl_remote_head">Pilot LG Magic Remote</span>
+              </h3>
+              <span class="text-xs px-2.5 py-1 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-mono">webOS IR/BT OK</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-[13px]">
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 block mb-1" data-i18n="ctrl_dpad_lbl">Krzyżak (D-Pad):</span>
+                <span class="font-bold text-white text-base" data-i18n="ctrl_dpad_val">Ruch & Obrót / Nawigacja</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 block mb-1" data-i18n="ctrl_ok_lbl">Przycisk OK / Rolka:</span>
+                <span class="font-bold text-blue-400 text-base" data-i18n="ctrl_ok_val">Otwórz Drzwi / Użyj (+use)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 block mb-1" data-i18n="ctrl_back_lbl">Przycisk Wstecz (Back):</span>
+                <span class="font-bold text-rose-400 text-base" data-i18n="ctrl_back_val">Menu Główne / Pauza</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 block mb-1" data-i18n="ctrl_exit_lbl">Przycisk Wyjście (Exit):</span>
+                <span class="font-bold text-rose-300 text-base" data-i18n="ctrl_exit_val">Pauza / Wyjście z Gry</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 flex items-center mb-1"><span class="c-dot c-red"></span><span data-i18n="ctrl_red_lbl">Klawisz Czerwony:</span></span>
+                <span class="font-bold text-red-400 text-base" data-i18n="ctrl_red_val">Strzał / Atak (+attack)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 flex items-center mb-1"><span class="c-dot c-green"></span><span data-i18n="ctrl_green_lbl">Klawisz Zielony:</span></span>
+                <span class="font-bold text-green-400 text-base" data-i18n="ctrl_green_val">Otwórz Drzwi / Akcja (+use)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 flex items-center mb-1"><span class="c-dot c-yellow"></span><span data-i18n="ctrl_yellow_lbl">Klawisz Żółty:</span></span>
+                <span class="font-bold text-yellow-400 text-base" data-i18n="ctrl_yellow_val">Włącz / Wyłącz Automapę</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d]">
+                <span class="text-gray-300 flex items-center mb-1"><span class="c-dot c-blue"></span><span data-i18n="ctrl_blue_lbl">Klawisz Niebieski:</span></span>
+                <span class="font-bold text-cyan-300 text-base" data-i18n="ctrl_blue_val">Sprint / Szybki Bieg (+speed)</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d] col-span-2 flex justify-between items-center">
+                <span class="text-gray-300 flex items-center" data-i18n="ctrl_remote_launcher_lbl">Pilot w launcherze (D-Pad + OK):</span>
+                <span class="font-bold text-amber-300 text-base" data-i18n="ctrl_remote_launcher_val">Nawigacja + Wybór</span>
+              </div>
+              <div class="bg-[#181e2e] p-3 rounded-xl border border-[#232a3d] col-span-2 flex justify-between items-center">
+                <span class="text-gray-300 flex items-center" data-i18n="ctrl_remote_back_lbl">Pilot w launcherze (Back):</span>
+                <span class="font-bold text-rose-300 text-base" data-i18n="ctrl_remote_back_val">Powrót do sekcji GRAJ</span>
+              </div>
+            </div>
+
+            <div class="mt-3 p-3 rounded-xl bg-[#181c2b] border border-cyan-500/30 text-xs text-gray-300 leading-relaxed" data-i18n="ctrl_remote_note">
+              <b>PILOT:</b> W GRZE OBSŁUGIWANE SĄ WYŁĄCZNIE KLAWISZE STRZAŁEK, OK, WSTECZ, WYJŚCIE I CZTERY KOLOROWE. KLAWISZE NUMERYCZNE, GŁOŚNOŚĆ I KANAŁY SĄ PRZEJMOWANE PRZEZ SYSTEM webOS I NIE DOCIERAJĄ DO GRY.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" onclick="setView('play')" tabindex="0" class="tv-focus w-full mt-3 py-3 rounded-xl bg-[#181e2e] border border-[#263047] text-white font-bold text-base" data-i18n="btn_back" style="flex-shrink: 0;">
+        ← Wróć do wyboru gry
+      </button>
+    </div>
+
+    <!-- VIEW 3: STORAGE USB / SMB (FAZA 1 & 2) -->
+    <div id="view-storage" class="hidden" style="height: 100%; min-height: 0; overflow-y: auto;">
+      <div class="bg-[#121622] border border-[#222838] rounded-2xl p-6 flex flex-col gap-4" style="min-height: 0;">
+        <div>
+          <h3 class="text-lg font-bold text-white mb-2 flex items-center">
+            <svg class="mr-2 flex-shrink-0" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg> <span data-i18n="stor_title">Zarządzanie Pamięcią: USB & Udział Sieciowy SMB</span>
+          </h3>
+          <p class="text-base text-gray-300 mb-6" data-i18n="stor_desc">Aktualnie launcher pracuje w trybie Twojej konfiguracji sieciowej (Unraid CIFS /media/developer/roms/doom). W kolejnych fazach rozwoju w tym miejscu pojawią się uniwersalne narzędzia:</p>
+
+          <div class="grid grid-cols-3 gap-4 text-sm">
+            <div class="bg-[#181e2e] border border-[#263047] p-4 rounded-xl">
+              <div class="font-bold text-emerald-400 text-sm mb-2" data-i18n="stor_c1_title">1. Aktywny Zasób Sieciowy</div>
+              <p class="text-gray-300 mb-2"><span data-i18n="stor_path_lbl">Ścieżka:</span> <code class="text-amber-300 font-mono">/media/developer/roms/doom</code></p>
+              <span class="inline-block px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" data-i18n="stor_mounted">Zamontowano poprawnie</span>
+            </div>
+
+            <div class="bg-[#181e2e] border border-[#263047] p-4 rounded-xl opacity-75">
+              <div class="font-bold text-cyan-400 text-sm mb-2" data-i18n="stor_c2_title">2. Pendrive USB + Test Zapisu (Faza 1)</div>
+              <p class="text-gray-300" data-i18n="stor_c2_desc">Automatyczne wykrywanie pamięci USB (/tmp/usb/*), test systemu plików (ostrzeżenie przy trybie tylko-do-odczytu) i przycisk bezpiecznego tworzenia drzewa folderów DOOM_LG/.</p>
+            </div>
+
+            <div class="bg-[#181e2e] border border-[#263047] p-4 rounded-xl opacity-75">
+              <div class="font-bold text-orange-400 text-sm mb-2" data-i18n="stor_c3_title">3. Dynamiczny Skaner & Rescan (Faza 2)</div>
+              <p class="text-gray-300" data-i18n="stor_c3_desc">Przycisk odświeżania plików na żywo oraz automatyczne wyszarzanie brakujących modów i niezgodnych WAD-ów (ExMx vs MAPxx).</p>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" onclick="setView('play')" tabindex="0" class="tv-focus w-64 py-3 rounded-xl bg-[#181e2e] border border-[#263047] text-white font-bold text-base" data-i18n="btn_back">
+          ← Wróć do wyboru gry
+        </button>
+      </div>
+    </div>
+
+    <!-- VIEW 4: DOWNLOADER (FAZA 4) -->
+    <div id="view-downloader" class="hidden" style="height: 100%; min-height: 0; overflow-y: auto;">
+      <div class="bg-[#121622] border border-[#222838] rounded-2xl p-6 flex flex-col gap-4" style="min-height: 0;">
+        <div>
+          <h3 class="text-lg font-bold text-white mb-2 flex items-center">
+            <svg class="mr-2 flex-shrink-0" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M4 20h16"></path></svg> <span data-i18n="dl_title">Pobieralnia Dodatków i Katalog Społeczności (Faza 4)</span>
+          </h3>
+          <p class="text-base text-gray-300 mb-6" data-i18n="dl_desc">Moduł bezpiecznego pobierania megawadów i modów (Sigil, Eviternity, Brutal Doom, Voxel Doom) z oficjalnych repozytoriów freeware lub własnego pliku JSON.</p>
+
+          <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-sm mb-4" data-i18n="dl_lock_msg">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-3px" class="text-amber-300"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <b>Żelazne Zabezpieczenie Pamięci TV:</b> Pobieralnia będzie aktywowana wyłącznie po podpięciu zewnętrznego pendrive'a USB lub skonfigurowanego udziału sieciowego SMB w folderze <b>DOOM_LG</b>, aby nigdy nie zapełnić wewnętrznej pamięci flash telewizora.
+          </div>
+        </div>
+
+        <button type="button" onclick="setView('play')" tabindex="0" class="tv-focus w-64 py-3 rounded-xl bg-[#181e2e] border border-[#263047] text-white font-bold text-base" data-i18n="btn_back">
+          ← Wróć do wyboru gry
+        </button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- FOOTER BAR -->
+  <footer style="height: 52px; flex-shrink: 0;" class="px-5 bg-[#0d1018] border-t border-[#1e2433] flex items-center justify-between text-xs text-gray-400">
+    <div class="flex items-center">
+      <span class="mr-4" data-i18n="ft_dpad"><b class="text-white">D-PAD</b>: NAWIGACJA</span>
+      <span class="mr-4" data-i18n="ft_a"><b class="text-white">A</b>: WYBIERZ</span>
+      <span class="mr-4 flex items-center"><span class="c-dot c-red"></span><span data-i18n="ft_b"><b class="text-white">B</b>: POWRÓT</span></span>
+      <span class="mr-4 flex items-center"><span class="c-dot c-yellow"></span><span data-i18n="ft_y"><b class="text-white">Y</b>: URUCHOM</span></span>
+      <span class="mr-4 flex items-center"><span class="c-dot c-blue"></span><span data-i18n="ft_x"><b class="text-white">X</b>: STEROWANIE</span></span>
+      <span class="mr-4" data-i18n="ft_ltrt"><b class="text-white">LB / RB</b>: PANEL</span>
+      <span class="flex items-center" data-i18n="ft_lbrb"><b class="text-white">VIEW / MENU</b>: SILNIK</span>
+    </div>
+    <div class="flex items-center font-mono text-[12px]">
+      <span id="pad-hint" class="px-2 py-0.5 rounded bg-[#181e2e] border border-[#263047] text-gray-300 mr-2" data-i18n="pad_lb_rb_hint"><b class="text-white">LB / RB</b>: ZMIEŃ PANEL &nbsp;•&nbsp; <b class="text-white">VIEW / MENU</b>: SILNIK &nbsp;•&nbsp; <b class="text-white">L3 / R3</b>: SILNIK</span>
+      <span id="gamepad-status" class="px-2 py-0.5 rounded bg-[#181e2e] border border-[#263047] text-gray-400 mr-2" data-i18n="pad_waiting">Pad: Oczekiwanie...</span>
+      <span id="ss-status" class="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400" data-i18n="ss_guard_lbl">Wygaszacz zablokowany</span>
+    </div>
+  </footer>
+
+  <script>
+    var currentEngine = 'lzdoom';
+    var currentLang = 'pl';
+    var currentView = 'play';
+    var isLaunching = false;
+    var padConnectedName = null;
+
+    var i18n = {
+      pl: {
+        nav_play: 'GRAJ',
+        nav_controls: 'STEROWANIE',
+        nav_storage: 'USB / SMB',
+        nav_download: 'POBIERALNIA',
+        sec1_title: '1. GRA BAZOWA (IWAD)',
+        iwad_nerve: 'Dodatek Doom II',
+        sec2_title: '2. Kampania / Megawad',
+        mw_pure: '⭐ Czysta Gra',
+        mw_pure_short: 'Czysta Gra',
+        mw_evit1: '32 poziomy OTEX',
+        mw_evit2: '37 poziomów OTEX',
+        mw_btsx2: 'Epizod 2',
+        mw_aliens: 'Psychodela & Kosmici',
+        mw_gd: '32 piętra',
+        mw_d64: 'Port N64 16:9',
+        mw_sigil1: 'Romero (Ep. 5)',
+        mw_sigil2: 'Romero (Ep. 6)',
+        mw_ashes1: 'Total Conv.',
+        mw_ashes2: 'Afterglow',
+        sec3_title: '3. DźWIĘK & MUZYKA',
+        audio_music_custom: 'Z megawada',
+        audio_sfx_classic: 'Klasyczne SFX',
+        sec4_lz_title: '4. Mody & Grafika LZDoom',
+        mod_voxel_title: 'Voxel Doom 3D',
+        mod_voxel_desc: 'Modele 3D',
+        mod_brutal_desc: 'Gore & Odrzut',
+        mod_smooth_desc: 'Płynne animacje',
+        mod_dhtp_desc: 'Tekstury HD',
+        gfx_filter_none: 'Ostre Piksele',
+        gfx_filter_smooth: 'Wygładzone GL',
+        gfx_lights_title: 'Dyn. Światła',
+        gfx_fx_title: 'Bloom & Cienie',
+        gfx_vsync_title: 'V-Sync 60 Hz',
+        gfx_widescreen_title: 'Format 16:9',
+        sec4_crispy_title: '4. Opcje Crispy Doom',
+        cr_fps_title: '60 FPS Uncapped',
+        cr_blood_title: 'Kolorowa Krew',
+        cr_corpses_title: 'Losowe Zwłoki',
+        cr_hud_title: 'Kolorowy HUD',
+        cr_snd_title: 'Pełne Dźwięki',
+        cr_wide_title: 'Ekran 16:9',
+        sum_header: 'Podsumowanie',
+        sum_iwad_lbl: 'GRA BAZOWA:',
+        sum_mw_lbl: 'MEGAWAD • KAMPANIA:',
+        sum_music_lbl: 'ŚCIEŻKA DŹWIĘKOWA:',
+        sum_sfx_lbl: 'EFEKTY SFX:',
+        sum_video_lbl: 'PROFIL WIDEO:',
+        sum_mods_lbl: 'AKTYWNE MODY:',
+        sum_cmd_lbl: 'PARAMETRY URUCHOMIENIA:',
+        btn_launch: 'URUCHOM GRĘ',
+        toast_msg: 'Wysyłanie polecenia uruchomienia do TV...',
+        no_mods: 'Brak dodatkowych modów',
+        sfx_classic_val: 'Klasyczne 11 kHz',
+        ctrl_xbox_head: 'Pad Xbox (Wariant 2 - Twin-Stick FPS)',
+        ctrl_col_gamepad_lbl: 'Sterowanie Padem',
+        ctrl_col_remote_lbl: 'Sterowanie Pilotem TV',
+        ctrl_scroll_hint: '↑↓ Przewiń • ←→ Zmień kolumnę',
+        ctrl_lstick_lbl: 'Lewa Gałka:',
+        ctrl_lstick_val: 'Ruch (Przód / Tył / Strafe)',
+        ctrl_rstick_lbl: 'Prawa Gałka:',
+        ctrl_rstick_val: 'Płynny Obrót & Rozglądanie',
+        ctrl_rt_lbl: 'Prawy Trigger (RT):',
+        ctrl_rt_val: 'Strzał / Atak (+attack)',
+        ctrl_lt_lbl: 'Lewy Trigger (LT) / L3:',
+        ctrl_lt_val: 'Sprint / Bieg (+speed)',
+        ctrl_a_lbl: 'Przycisk A:',
+        ctrl_a_val: 'Skok (+jump)',
+        ctrl_b_lbl: 'Przycisk B / R3:',
+        ctrl_b_line1: 'Anuluj w Menu',
+        ctrl_b_line2: 'Kucaj (Tylko w LZDoom)',
+        ctrl_x_lbl: 'Przycisk X:',
+        ctrl_x_val: 'Użyj / Otwórz Drzwi (+use)',
+        ctrl_y_lbl: 'Przycisk Y / Back:',
+        ctrl_y_val: 'Automapa',
+        ctrl_lbrb_lbl: 'Bumpery LB / RB:',
+        ctrl_lb_rb_val: 'Poprzednia / Następna Broń',
+        ctrl_ltrt_lbl: 'Bumpery LB / RB (w launcherze):',
+        ctrl_ltrt_val: 'Poprzedni / Następny Panel',
+        ctrl_crouch_note: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-2px" class="text-amber-300"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg> <b>KUCANIE:</b> DOSTĘPNE WYŁĄCZNIE W <b>LZDOOM</b> (KLAWISZ B / R3). SILNIK <b>CRISPY DOOM</b> WIERNIE ZACHOWUJE FIZYKĘ KLASYCZNEGO DOS DOOM (1993), W KTÓRYM KUCANIE NIE ISTNIAŁO.',
+        ctrl_remote_head: 'Pilot LG Magic Remote',
+        ctrl_exit_lbl: 'Przycisk Wyjście (Exit):',
+        ctrl_exit_val: 'Pauza / Wyjście z Gry',
+        ctrl_remote_launcher_lbl: 'Pilot w launcherze (D-Pad + OK):',
+        ctrl_remote_launcher_val: 'Nawigacja + Wybór',
+        ctrl_remote_back_lbl: 'Pilot w launcherze (Back):',
+        ctrl_remote_back_val: 'Powrót do sekcji GRAJ',
+        ctrl_remote_note: '<b>PILOT:</b> W GRZE OBSŁUGIWANE SĄ WYŁĄCZNIE KLAWISZE STRZAŁEK, OK, WSTECZ, WYJŚCIE I CZTERY KOLOROWE. KLAWISZE NUMERYCZNE, GŁOŚNOŚĆ I KANAŁY SĄ PRZEJMOWANE PRZEZ SYSTEM webOS I NIE DOCIERAJĄ DO GRY.',
+        ctrl_dpad_lbl: 'Krzyżak (D-Pad):',
+        ctrl_dpad_val: 'Ruch & Obrót / Nawigacja',
+        ctrl_ok_lbl: 'Przycisk OK / Rolka:',
+        ctrl_ok_val: 'Otwórz Drzwi / Użyj (+use)',
+        ctrl_back_lbl: 'Przycisk Wstecz (Back):',
+        ctrl_back_val: 'Menu Główne / Pauza',
+        ctrl_red_lbl: 'Klawisz Czerwony:',
+        ctrl_red_val: 'Strzał / Atak (+attack)',
+        ctrl_green_lbl: 'Klawisz Zielony:',
+        ctrl_green_val: 'Otwórz Drzwi / Akcja (+use)',
+        ctrl_yellow_lbl: 'Klawisz Żółty:',
+        ctrl_yellow_val: 'Włącz / Wyłącz Automapę',
+        ctrl_blue_lbl: 'Klawisz Niebieski:',
+        ctrl_blue_val: 'Sprint / Szybki Bieg (+speed)',
+        btn_back: '← Wróć do wyboru gry',
+        stor_title: 'Zarządzanie Pamięcią: USB & Udział Sieciowy SMB',
+        stor_desc: 'Aktualnie launcher pracuje w trybie Twojej konfiguracji sieciowej (Unraid CIFS /media/developer/roms/doom). W kolejnych fazach rozwoju w tym miejscu pojawią się uniwersalne narzędzia:',
+        stor_c1_title: '1. Aktywny Zasób Sieciowy',
+        stor_path_lbl: 'Ścieżka:',
+        stor_mounted: 'Zamontowano poprawnie',
+        stor_c2_title: '2. Pendrive USB + Test Zapisu (Faza 1)',
+        stor_c2_desc: 'Automatyczne wykrywanie pamięci USB (/tmp/usb/*), test systemu plików (ostrzeżenie przy trybie tylko-do-odczytu) i przycisk bezpiecznego tworzenia drzewa folderów DOOM_LG/.',
+        stor_c3_title: '3. Dynamiczny Skaner & Rescan (Faza 2)',
+        stor_c3_desc: 'Przycisk odświeżania plików na żywo oraz automatyczne wyszarzanie brakujących modów i niezgodnych WAD-ów (ExMx vs MAPxx).',
+        dl_title: 'Pobieralnia Dodatków i Katalog Społeczności (Faza 4)',
+        dl_desc: 'Moduł bezpiecznego pobierania megawadów i modów (Sigil, Eviternity, Brutal Doom, Voxel Doom) z oficjalnych repozytoriów freeware lub własnego pliku JSON.',
+        dl_lock_msg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-3px" class="text-amber-300"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <b>ŻELAZNE ZABEZPIECZENIE PAMIĘCI TV:</b> POBIERALNIA BĘDZIE AKTYWOWANA WYŁĄCZNIE PO PODPIĘCIU ZEWNĘTRZNEGO PENDRIVE\'A USB LUB SKONFIGUROWANEGO UDZIAŁU SIECIOWEGO SMB W FOLDERZE <b>DOOM_LG</b>, ABY NIGDY NIE ZAPEŁNIĆ WEWNĘTRZNEJ PAMIĘCI FLASH TELEWIZORA.',
+        ft_dpad: '<b class="text-white">D-PAD</b>: NAWIGACJA',
+        ft_a: '<b class="text-white">A</b>: WYBIERZ',
+        ft_b: '<b class="text-white">B</b>: POWRÓT',
+        ft_y: '<b class="text-white">Y</b>: URUCHOM',
+        ft_x: '<b class="text-white">X</b>: STEROWANIE',
+        ft_ltrt: '<b class="text-white">LB / RB</b>: PANEL',
+        ft_lbrb: '<b class="text-white">VIEW / MENU</b>: SILNIK',
+        pad_waiting: 'Pad: Oczekiwanie...',
+        pad_connected: 'Pad: ',
+        ss_guard_lbl: 'Wygaszacz zablokowany',
+        pad_lb_rb_hint: '<b class="text-white">LB / RB</b>: ZMIEŃ PANEL &nbsp;•&nbsp; <b class="text-white">VIEW / MENU</b>: SILNIK &nbsp;•&nbsp; <b class="text-white">L3 / R3</b>: SILNIK'
+      },
+      en: {
+        nav_play: 'PLAY',
+        nav_controls: 'CONTROLS',
+        nav_storage: 'USB / SMB',
+        nav_download: 'DOWNLOADS',
+        sec1_title: '1. Base Game (IWAD)',
+        iwad_nerve: 'Doom II Add-on',
+        sec2_title: '2. Campaign / Megawad',
+        mw_pure: '⭐ Pure Game',
+        mw_pure_short: 'Pure Game',
+        mw_evit1: '32 OTEX Levels',
+        mw_evit2: '37 OTEX Levels',
+        mw_btsx2: 'Episode 2',
+        mw_aliens: 'Psychedelic & Aliens',
+        mw_gd: '32 Floors',
+        mw_d64: 'N64 Port 16:9',
+        mw_sigil1: 'Romero (Ep. 5)',
+        mw_sigil2: 'Romero (Ep. 6)',
+        mw_ashes1: 'Total Conv.',
+        mw_ashes2: 'Afterglow',
+        sec3_title: '3. AUDIO & MUSIC',
+        audio_music_custom: 'Megawad Built-in',
+        audio_sfx_classic: 'Classic SFX',
+        sec4_lz_title: '4. LZDoom Mods & Graphics',
+        mod_voxel_title: 'Voxel Doom 3D',
+        mod_voxel_desc: '3D Models',
+        mod_brutal_desc: 'Gore & Recoil',
+        mod_smooth_desc: 'Smooth Animations',
+        mod_dhtp_desc: 'HD Textures',
+        gfx_filter_none: 'Sharp Pixels',
+        gfx_filter_smooth: 'Smoothed GL',
+        gfx_lights_title: 'Dynamic Lights',
+        gfx_fx_title: 'Bloom & Shadows',
+        gfx_vsync_title: 'V-Sync 60 Hz',
+        gfx_widescreen_title: '16:9 Aspect',
+        sec4_crispy_title: '4. Crispy Doom Options',
+        cr_fps_title: '60 FPS Uncapped',
+        cr_blood_title: 'Colored Blood',
+        cr_corpses_title: 'Flipped Corpses',
+        cr_hud_title: 'Colored HUD',
+        cr_snd_title: 'Full Sounds',
+        cr_wide_title: '16:9 Widescreen',
+        sum_header: 'Summary',
+        sum_iwad_lbl: 'BASE GAME:',
+        sum_mw_lbl: 'MEGAWAD • CAMPAIGN:',
+        sum_music_lbl: 'SOUNDTRACK:',
+        sum_sfx_lbl: 'SOUND EFFECTS:',
+        sum_video_lbl: 'VIDEO PROFILE:',
+        sum_mods_lbl: 'ACTIVE MODS:',
+        sum_cmd_lbl: 'LAUNCH PARAMETERS:',
+        btn_launch: 'LAUNCH GAME',
+        toast_msg: 'Sending launch request to webOS TV...',
+        no_mods: 'No extra mods selected',
+        sfx_classic_val: 'Classic 11 kHz',
+        ctrl_xbox_head: 'Xbox Gamepad (Variant 2 - Twin-Stick FPS)',
+        ctrl_col_gamepad_lbl: 'Gamepad Controls',
+        ctrl_col_remote_lbl: 'TV Remote Controls',
+        ctrl_scroll_hint: '↑↓ Scroll • ←→ Switch column',
+        ctrl_lstick_lbl: 'Left Stick:',
+        ctrl_lstick_val: 'Movement (Move / Strafe)',
+        ctrl_rstick_lbl: 'Right Stick:',
+        ctrl_rstick_val: 'Smooth Turn & Look',
+        ctrl_rt_lbl: 'Right Trigger (RT):',
+        ctrl_rt_val: 'Fire / Attack (+attack)',
+        ctrl_lt_lbl: 'Left Trigger (LT) / L3:',
+        ctrl_lt_val: 'Sprint / Run (+speed)',
+        ctrl_a_lbl: 'Button A:',
+        ctrl_a_val: 'Jump (+jump)',
+        ctrl_b_lbl: 'Button B / R3:',
+        ctrl_b_line1: 'Cancel in Menu',
+        ctrl_b_line2: 'Crouch (LZDoom Only)',
+        ctrl_x_lbl: 'Button X:',
+        ctrl_x_val: 'Use / Open Door (+use)',
+        ctrl_y_lbl: 'Button Y / Back:',
+        ctrl_y_val: 'Automap',
+        ctrl_lbrb_lbl: 'Bumpers LB / RB:',
+        ctrl_lb_rb_val: 'Previous / Next Weapon',
+        ctrl_ltrt_lbl: 'Bumpers LB / RB (in launcher):',
+        ctrl_ltrt_val: 'Previous / Next Panel',
+        ctrl_crouch_note: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-2px" class="text-amber-300"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg> <b>Crouching:</b> Available exclusively in <b>LZDoom</b> (Button B / R3). <b>Crispy Doom</b> preserves 1993 DOS Doom physics where crouching did not exist.',
+        ctrl_remote_head: 'LG Magic Remote',
+        ctrl_exit_lbl: 'Exit Button:',
+        ctrl_exit_val: 'Pause / Quit Game',
+        ctrl_remote_launcher_lbl: 'Remote in launcher (D-Pad + OK):',
+        ctrl_remote_launcher_val: 'Navigate + Select',
+        ctrl_remote_back_lbl: 'Remote in launcher (Back):',
+        ctrl_remote_back_val: 'Return to PLAY section',
+        ctrl_remote_note: '<b>REMOTE:</b> IN-GAME ONLY THE ARROW KEYS, OK, BACK, EXIT AND THE FOUR COLOUR BUTTONS ARE HANDLED. NUMBER KEYS, VOLUME AND CHANNEL ARE CONSUMED BY webOS AND NEVER REACH THE GAME.',
+        ctrl_dpad_lbl: 'D-Pad Arrows:',
+        ctrl_dpad_val: 'Move & Turn / Navigation',
+        ctrl_ok_lbl: 'OK / Wheel Button:',
+        ctrl_ok_val: 'Open Door / Use (+use)',
+        ctrl_back_lbl: 'Back Button:',
+        ctrl_back_val: 'Main Menu / Pause',
+        ctrl_red_lbl: 'Red Button:',
+        ctrl_red_val: 'Fire / Attack (+attack)',
+        ctrl_green_lbl: 'Green Button:',
+        ctrl_green_val: 'Open Door / Action (+use)',
+        ctrl_yellow_lbl: 'Yellow Button:',
+        ctrl_yellow_val: 'Toggle Automap',
+        ctrl_blue_lbl: 'Blue Button:',
+        ctrl_blue_val: 'Sprint / Fast Run (+speed)',
+        btn_back: '← Back to Game Selection',
+        stor_title: 'Storage Management: USB & SMB Network Share',
+        stor_desc: 'Currently the launcher operates in your home network setup (Unraid CIFS /media/developer/roms/doom). Universal storage tools will live here in upcoming phases:',
+        stor_c1_title: '1. Active Network Share',
+        stor_path_lbl: 'Path:',
+        stor_mounted: 'Mounted Successfully',
+        stor_c2_title: '2. USB Drive + Write Test (Phase 1)',
+        stor_c2_desc: 'Automatic USB drive detection (/tmp/usb/*), filesystem write-check (warns on read-only mounts) and non-destructive DOOM_LG/ folder tree creator.',
+        stor_c3_title: '3. Dynamic WAD Scanner & Rescan (Phase 2)',
+        stor_c3_desc: 'Live file rescanning button plus smart greying out of missing mod files and incompatible WADs (ExMx vs MAPxx).',
+        dl_title: 'In-App Add-on Downloader & Community Catalog (Phase 4)',
+        dl_desc: 'Safe downloading module for community megawads and mods (Sigil, Eviternity, Brutal Doom, Voxel Doom) from official freeware archives or custom JSON catalogs.',
+        dl_lock_msg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-3px" class="text-amber-300"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <b>Ironclad TV Flash Protection:</b> The downloader is unlocked exclusively when an external USB drive or configured SMB network share with <b>DOOM_LG</b> folder is present, preventing any risk of filling internal TV flash memory.',
+        ft_dpad: '<b class="text-white">D-PAD</b>: NAVIGATE',
+        ft_a: '<b class="text-white">A</b>: SELECT',
+        ft_b: '<b class="text-white">B</b>: BACK',
+        ft_y: '<b class="text-white">Y</b>: LAUNCH',
+        ft_x: '<b class="text-white">X</b>: CONTROLS',
+        ft_ltrt: '<b class="text-white">LB / RB</b>: PANEL',
+        ft_lbrb: '<b class="text-white">VIEW / MENU</b>: ENGINE',
+        pad_waiting: 'Pad: Waiting...',
+        pad_connected: 'Pad: ',
+        ss_guard_lbl: 'Screensaver Blocked',
+        pad_lb_rb_hint: '<b class="text-white">LB / RB</b>: CHANGE PANEL &nbsp;•&nbsp; <b class="text-white">VIEW / MENU</b>: ENGINE &nbsp;•&nbsp; <b class="text-white">L3 / R3</b>: ENGINE'
+      }
+    };
+
+    function setView(view, dir) {
+      currentView = view;
+      langStopFocused = false;
+      var ltClr = document.getElementById('lang-toggle');
+      if (ltClr) ltClr.classList.remove('lang-focus');
+      var views = ['play', 'controls', 'storage', 'downloader'];
+      for (var i = 0; i < views.length; i++) {
+        var v = views[i];
+        var el = document.getElementById('view-' + v);
+        var btn = document.getElementById('nav-tab-' + v);
+        if (el) {
+          if (v === view) {
+            el.classList.remove('hidden');
+            // Direction-aware panel entrance (transform+opacity only)
+            el.style.setProperty('--panel-dx', (dir === -1 ? '-28px' : '28px'));
+            el.classList.remove('panel-enter');
+            void el.offsetWidth;
+            el.classList.add('panel-enter');
+          } else {
+            el.classList.add('hidden');
+            el.classList.remove('panel-enter');
+          }
+        }
+        if (btn) {
+          var mrClass = (i < views.length - 1) ? ' mr-1' : '';
+          if (v === view) {
+            btn.className = "tv-focus px-4 py-1.5 rounded-lg text-xs font-bold tracking-wide bg-red-600 text-white" + mrClass;
+          } else {
+            btn.className = "tv-focus px-4 py-1.5 rounded-lg text-xs font-bold tracking-wide bg-[#1b2133] text-gray-200 border border-[#2b3450] hover:text-white" + mrClass;
+          }
+        }
+      }
+      focusFirstInPanel(view);
+    }
+
+    // Focus the first ACTIVE field inside the given panel (skips the back button
+    // and anything hidden/disabled). Falls back to the back button.
+    function focusFirstInPanel(view) {
+      var panel = document.getElementById('view-' + view);
+      if (!panel) return;
+      if (view === 'controls') {
+        // STEROWANIE is a read-only reference. Both cards scroll, so focus the
+        // LEFT (gamepad) card first; LEFT/RIGHT moves between the two cards.
+        var card = document.getElementById('ctrl-pad-card');
+        if (card) {
+          card.focus();
+          if (card.scrollIntoView) card.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+          return;
+        }
+      }
+      // USB/SMB and POBIERALNIA are currently informational: focus the back
+      // button so the cursor always lands on something visible and usable.
+      if (view === 'storage' || view === 'downloader') {
+        var back = panel.querySelector('.tv-focus[onclick*="setView"]');
+        if (back) {
+          back.focus();
+          if (back.scrollIntoView) back.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+          return;
+        }
+      }
+      var all = panel.querySelectorAll('.tv-focus, .tv-focus-orange, .tv-focus-cyan, .tv-focus-emerald');
+      var backBtn = null;
+      for (var i = 0; i < all.length; i++) {
+        var el = all[i];
+        if (el.offsetParent === null) continue;
+        var inp = el.querySelector('input');
+        if (inp && inp.disabled) continue;
+        if (el.classList.contains('pointer-events-none')) continue;
+        var oc = el.getAttribute('onclick') || '';
+        if (oc.indexOf('setView') !== -1) { if (!backBtn) backBtn = el; continue; }
+        el.focus();
+        if (el.scrollIntoView) el.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        return;
+      }
+      if (view === 'play') {
+        var first = document.getElementById('first-iwad');
+        if (first) { first.focus(); return; }
+      }
+      if (backBtn) backBtn.focus();
+    }
+
+    // Main-section cycle: GRAJ -> STEROWANIE -> USB/SMB -> POBIERALNIA -> JEZYK -> (wrap)
+    var cycleStops = ['play', 'controls', 'storage', 'downloader', 'lang'];
+    var langStopFocused = false;
+
+    function cycleView(delta) {
+      var idx = cycleStops.indexOf(currentView);
+      if (idx < 0) idx = 0;
+      var next = (idx + delta) % cycleStops.length;
+      if (next < 0) next += cycleStops.length;
+      if (cycleStops[next] === 'lang') {
+        // Language stop: focus the whole toggle (red ring around PL+EN),
+        // DO NOT switch yet. The user presses A to actually change the language.
+        langStopFocused = true;
+        var lt = document.getElementById('lang-toggle');
+        if (lt) {
+          lt.classList.add('lang-focus');
+          lt.focus();
+          if (lt.scrollIntoView) lt.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        }
+        return;
+      }
+      langStopFocused = false;
+      var ltOff = document.getElementById('lang-toggle');
+      if (ltOff) ltOff.classList.remove('lang-focus');
+      setView(cycleStops[next], delta);
+    }
+
+    function toggleLang() {
+      setLang(currentLang === 'pl' ? 'en' : 'pl');
+    }
+
+    function setLang(lang) {
+      currentLang = lang;
+      var bPl = document.getElementById('lang-badge-pl');
+      var bEn = document.getElementById('lang-badge-en');
+      if (lang === 'pl') {
+        bPl.className = "px-2.5 py-1 rounded-lg bg-red-600 text-white mr-1";
+        bEn.className = "px-2.5 py-1 rounded-lg bg-[#1b2133] text-gray-200 border border-[#2b3450]";
+      } else {
+        bPl.className = "px-2.5 py-1 rounded-lg bg-[#1b2133] text-gray-200 border border-[#2b3450] mr-1";
+        bEn.className = "px-2.5 py-1 rounded-lg bg-red-600 text-white";
+      }
+
+      var dict = i18n[lang];
+      var nodes = document.querySelectorAll('[data-i18n]');
+      for (var i = 0; i < nodes.length; i++) {
+        var key = nodes[i].getAttribute('data-i18n');
+        if (dict[key]) {
+          if (key.indexOf('ft_') === 0 || key === 'ctrl_crouch_note' || key === 'ctrl_remote_note' || key === 'dl_lock_msg' || key === 'pad_lb_rb_hint') {
+            nodes[i].innerHTML = dict[key];
+          } else {
+            nodes[i].textContent = dict[key];
+          }
+        }
+      }
+
+      if (padConnectedName) {
+        var statusEl = document.getElementById('gamepad-status');
+        if (statusEl) statusEl.textContent = i18n[currentLang].pad_connected + padConnectedName;
+      }
+
+      updateConfig();
+    }
+
+    function setEngine(engine) {
+      currentEngine = engine;
+      var tabLz = document.getElementById('engine-lzdoom');
+      var tabCrispy = document.getElementById('engine-crispy');
+      var modsSection = document.getElementById('mods-section');
+      var crispySection = document.getElementById('crispy-section');
+      var sumEng = document.getElementById('summary-engine');
+
+      if (engine === 'lzdoom') {
+        tabLz.className = "tv-focus px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white mr-1 flex items-center";
+        tabCrispy.className = "tv-focus px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1b2133] text-gray-200 border border-[#2b3450] hover:text-white flex items-center";
+        modsSection.classList.remove('hidden');
+        crispySection.classList.add('hidden');
+        sumEng.className = "text-xs px-2.5 py-0.5 rounded bg-red-600/30 text-red-400 border border-red-500/30 font-mono font-bold";
+      } else {
+        tabCrispy.className = "tv-focus px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white flex items-center";
+        tabLz.className = "tv-focus px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1b2133] text-gray-200 border border-[#2b3450] hover:text-white mr-1 flex items-center";
+        modsSection.classList.add('hidden');
+        crispySection.classList.remove('hidden');
+        sumEng.className = "text-xs px-2.5 py-0.5 rounded bg-red-600/30 text-red-400 border border-red-500/30 font-mono font-bold";
+      }
+      updateConfig();
+    }
+
+    function updateRadioDots(inputSelector, dotSelector, activeCls, idleCls) {
+      var inputs = document.querySelectorAll(inputSelector);
+      for (var i = 0; i < inputs.length; i++) {
+        var dot = inputs[i].closest('label').querySelector(dotSelector);
+        if (dot) {
+          if (inputs[i].checked) {
+            dot.className = activeCls;
+            dot.innerHTML = '<span class="w-2 h-2 rounded-full bg-white"></span>';
+          } else {
+            dot.className = idleCls;
+            dot.innerHTML = '';
+          }
+        }
+      }
+    }
+
+    function updateCheckBoxes(containerSelector) {
+      var boxes = document.querySelectorAll(containerSelector + ' input[type="checkbox"]');
+      for (var i = 0; i < boxes.length; i++) {
+        var boxEl = boxes[i].closest('label').querySelector('.sec4-chk');
+        if (boxEl) {
+          if (boxes[i].checked) {
+            boxEl.className = "sec4-chk w-5 h-5 rounded border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0 text-white text-[10px] font-bold";
+            boxEl.textContent = "✓";
+          } else {
+            boxEl.className = "sec4-chk w-5 h-5 rounded border-2 border-emerald-500/70 flex items-center justify-center bg-emerald-950/40 flex-shrink-0 text-white text-[10px] font-bold";
+            boxEl.textContent = "";
+          }
+        }
+      }
+    }
+
+    function updateConfig() {
+      var dict = i18n[currentLang];
+
+      // 1. IWAD
+      var selectedIwad = document.querySelector('input[name="iwad"]:checked').value;
+      document.getElementById('sum-iwad').textContent = selectedIwad;
+      document.getElementById('iwad-badge').textContent = selectedIwad;
+      updateRadioDots(
+        'input[name="iwad"]',
+        '.iwad-dot',
+        'iwad-dot w-4 h-4 rounded-full border-2 border-red-500 flex items-center justify-center bg-red-500',
+        'iwad-dot w-4 h-4 rounded-full border-2 border-red-500/70 flex items-center justify-center bg-red-950/40'
+      );
+
+      // Filter incompatible megawads
+      var megawadItems = document.querySelectorAll('.megawad-item');
+      for (var i = 0; i < megawadItems.length; i++) {
+        var item = megawadItems[i];
+        var reqEngine = item.getAttribute('data-engine');
+        var reqIwad = item.getAttribute('data-iwad');
+        var inp = item.querySelector('input');
+
+        var disabled = false;
+        if (currentEngine === 'crispy' && reqEngine === 'lzdoom') disabled = true;
+        if (reqIwad && reqIwad !== selectedIwad) disabled = true;
+
+        inp.disabled = disabled;
+        if (disabled) {
+          item.classList.add('opacity-25', 'pointer-events-none', 'cursor-not-allowed');
+          if (inp.checked) {
+            document.querySelector('input[name="megawad"][value=""]').checked = true;
+          }
+        } else {
+          item.classList.remove('opacity-25', 'pointer-events-none', 'cursor-not-allowed');
+        }
+      }
+
+      // 2. Megawad
+      var selectedMwInp = document.querySelector('input[name="megawad"]:checked');
+      var selectedMw = selectedMwInp.value;
+      var mwText = selectedMw === '' ? dict.mw_pure_short : selectedMwInp.closest('label').querySelector('.font-semibold').textContent;
+      document.getElementById('sum-megawad').textContent = mwText;
+      document.getElementById('megawad-badge').textContent = mwText;
+      updateRadioDots(
+        'input[name="megawad"]',
+        '.megawad-dot',
+        'megawad-dot w-4 h-4 rounded-full border-2 border-orange-500 flex items-center justify-center bg-orange-500 flex-shrink-0',
+        'megawad-dot w-4 h-4 rounded-full border-2 border-orange-500/70 flex items-center justify-center bg-orange-950/40 flex-shrink-0'
+      );
+
+      // 3. Audio (Cyan custom radio dots)
+      var selectedMusic = document.querySelector('input[name="music_source"]:checked').value;
+      var musicText = 'Roland SC-55';
+      if (selectedMusic === 'opl') musicText = 'OPL3 FM';
+      if (selectedMusic === 'custom') musicText = dict.audio_music_custom;
+      document.getElementById('sum-music').textContent = musicText;
+      updateRadioDots(
+        'input[name="music_source"]',
+        '.audio-music-dot',
+        'audio-music-dot w-4 h-4 rounded-full border-2 border-cyan-400 flex items-center justify-center bg-cyan-400 flex-shrink-0 mr-2',
+        'audio-music-dot w-4 h-4 rounded-full border-2 border-cyan-500/70 flex items-center justify-center bg-cyan-950/40 flex-shrink-0 mr-2'
+      );
+
+      var selectedSfx = document.querySelector('input[name="sfx_source"]:checked').value;
+      document.getElementById('sum-sfx').textContent = selectedSfx === 'pk_hq' ? 'Perkristian HQ' : dict.sfx_classic_val;
+      updateRadioDots(
+        'input[name="sfx_source"]',
+        '.audio-sfx-dot',
+        'audio-sfx-dot w-4 h-4 rounded-full border-2 border-cyan-400 flex items-center justify-center bg-cyan-400 flex-shrink-0 mr-2',
+        'audio-sfx-dot w-4 h-4 rounded-full border-2 border-cyan-500/70 flex items-center justify-center bg-cyan-950/40 flex-shrink-0 mr-2'
+      );
+
+      // 4. Engine Options (Emerald styled radios + checkboxes)
+      updateRadioDots(
+        'input[name="lz_res"]',
+        '.sec4-res-dot',
+        'sec4-res-dot w-4 h-4 rounded-full border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0',
+        'sec4-res-dot w-4 h-4 rounded-full border-2 border-emerald-500/70 flex items-center justify-center bg-emerald-950/40 flex-shrink-0'
+      );
+      updateRadioDots(
+        'input[name="lz_filter"]',
+        '.sec4-flt-dot',
+        'sec4-flt-dot w-4 h-4 rounded-full border-2 border-emerald-500 flex items-center justify-center bg-emerald-500 flex-shrink-0',
+        'sec4-flt-dot w-4 h-4 rounded-full border-2 border-emerald-500/70 flex items-center justify-center bg-emerald-950/40 flex-shrink-0'
+      );
+      updateCheckBoxes('#mods-section');
+      updateCheckBoxes('#crispy-section');
+
+      // Summary & Command Preview
+      var modsContainer = document.getElementById('sum-mods');
+      modsContainer.innerHTML = '';
+      var files = [];
+      var extraFlags = [];
+
+      if (selectedMw !== '') files.push(selectedMw.replace(/;/g, ' '));
+      if (selectedSfx === 'pk_hq') files.push('mods/pk_doom_sfx_20120224.wad');
+
+      if (currentEngine === 'lzdoom') {
+        if (document.getElementById('mod-voxel').checked) {
+          files.push(selectedIwad === 'DOOM.WAD' ? 'mods/cheello_voxels_v1.pk3' : 'mods/cheello_voxels_v2_1.pk3');
+          addModBadge('Voxel 3D', 'emerald');
+        }
+        if (document.getElementById('mod-brutal').checked) {
+          files.push('mods/brutalv21.pk3');
+          addModBadge('Brutal Doom', 'red');
+        }
+        if (document.getElementById('mod-smooth').checked) {
+          files.push('mods/smoothdoom.pk3');
+          addModBadge('Smooth Doom', 'blue');
+        }
+        if (document.getElementById('mod-dhtp').checked) {
+          files.push('mods/dhtp.pk3');
+          addModBadge('DHTP HD', 'purple');
+        }
+
+        var lzRes = document.querySelector('input[name="lz_res"]:checked').value;
+        var lzFilter = document.querySelector('input[name="lz_filter"]:checked').value;
+        var lzDynLights = document.getElementById('lz-dynlights').checked;
+        var lzExtraFx = document.getElementById('lz-extra-fx').checked;
+        var lzVsync = document.getElementById('lz-vsync').checked;
+        var lzWide = document.getElementById('lz-widescreen').checked;
+
+        extraFlags.push(lzRes === '1080p' ? '1920x1080' : '1280x720');
+        extraFlags.push(lzFilter === 'trilinear' ? 'Trilinear' : 'PixelArt');
+        if (lzDynLights) addModBadge(dict.gfx_lights_title, 'purple');
+        if (lzExtraFx) addModBadge(dict.gfx_fx_title, 'purple');
+
+        var aspectStr = lzWide ? '16:9' : '4:3';
+        document.getElementById('res-badge').textContent = lzRes + ' • ' + aspectStr;
+        document.getElementById('sum-video').textContent = lzRes + ' • ' + aspectStr + (lzVsync ? ' • V-Sync' : '');
+        document.getElementById('summary-engine').textContent = 'LZDOOM (' + lzRes + ')';
+      } else {
+        var crUncapped = document.getElementById('cr-uncapped').checked;
+        if (crUncapped) addModBadge('60 FPS', 'amber');
+        if (document.getElementById('cr-blood').checked) addModBadge(dict.cr_blood_title, 'red');
+        if (document.getElementById('cr-corpses').checked) addModBadge(dict.cr_corpses_title, 'amber');
+        if (document.getElementById('cr-hud').checked) addModBadge(dict.cr_hud_title, 'emerald');
+        if (document.getElementById('cr-fullsnd').checked) addModBadge(dict.cr_snd_title, 'blue');
+        var crWide = document.getElementById('cr-widescreen').checked;
+        if (crWide) addModBadge('16:9', 'purple');
+
+        var fpsStr = crUncapped ? '60 FPS' : '35 FPS';
+        document.getElementById('sum-video').textContent = 'Retro • ' + (crWide ? '16:9' : '4:3') + ' • ' + fpsStr;
+        document.getElementById('summary-engine').textContent = 'CRISPY (' + fpsStr + ')';
+      }
+
+      if (modsContainer.children.length === 0) {
+        modsContainer.innerHTML = '<span class="text-gray-500 italic text-xs">' + dict.no_mods + '</span>';
+      }
+
+      var cmd = (currentEngine === 'lzdoom' ? 'lzdoom' : 'crispy-doom') + ' -iwad ' + selectedIwad;
+      if (files.length > 0) cmd += ' -file ' + files.join(' ');
+      if (extraFlags.length > 0) cmd += ' [' + extraFlags.join(', ') + ']';
+
+      // Audio parameters (must match launch.sh --music / --sfx contract)
+      var musicArg = selectedMusic === 'sc55' ? 'sc55' : (selectedMusic === 'opl' ? 'opl' : 'custom');
+      cmd += ' --music ' + musicArg;
+      cmd += ' --sfx ' + (selectedSfx === 'pk_hq' ? 'pk_hq' : 'classic');
+
+      document.getElementById('cmd-preview').textContent = cmd;
+    }
+
+    function addModBadge(name, color) {
+      var el = document.createElement('span');
+      el.className = 'px-2 py-0.5 rounded bg-' + color + '-500/20 text-' + color + '-300 border border-' + color + '-500/30 text-[12px] font-medium mr-1 mb-1';
+      el.textContent = name;
+      document.getElementById('sum-mods').appendChild(el);
+    }
+
+    function triggerLaunch() {
+      if (isLaunching) return;
+      isLaunching = true;
+
+      var toast = document.getElementById('launch-toast');
+      toast.classList.remove('hidden');
+
+      var btn = document.getElementById('launch-btn');
+      if (btn) btn.innerHTML = '<span>⏳ ' + (currentLang === 'pl' ? 'URUCHAMIANIE...' : 'LAUNCHING...') + '</span>';
+
+      var selectedIwad = document.querySelector('input[name="iwad"]:checked').value;
+      var selectedMw = document.querySelector('input[name="megawad"]:checked').value;
+      var selectedMusic = document.querySelector('input[name="music_source"]:checked').value;
+      var selectedSfx = document.querySelector('input[name="sfx_source"]:checked').value;
+
+      var args = [
+        '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh',
+        '--engine', currentEngine,
+        '--iwad', '"' + selectedIwad + '"'
+      ];
+
+      if (selectedMw) args.push('--megawad', '"' + selectedMw + '"');
+      args.push('--music', selectedMusic);
+      args.push('--sfx', selectedSfx);
+
+      if (currentEngine === 'lzdoom') {
+        args.push('--res', document.querySelector('input[name="lz_res"]:checked').value);
+        args.push('--filter', document.querySelector('input[name="lz_filter"]:checked').value);
+        args.push('--dynlights', document.getElementById('lz-dynlights').checked ? '1' : '0');
+        args.push('--extrafx', document.getElementById('lz-extra-fx').checked ? '1' : '0');
+        args.push('--vsync', document.getElementById('lz-vsync').checked ? '1' : '0');
+        args.push('--wide', document.getElementById('lz-widescreen').checked ? '1' : '0');
+
+        var m = [];
+        if (document.getElementById('mod-voxel').checked) m.push('voxel');
+        if (document.getElementById('mod-brutal').checked) m.push('brutal');
+        if (document.getElementById('mod-smooth').checked) m.push('smooth');
+        if (document.getElementById('mod-dhtp').checked) m.push('dhtp');
+        if (m.length > 0) args.push('--mods', '"' + m.join(',') + '"');
+      } else {
+        args.push('--cr-uncapped', document.getElementById('cr-uncapped').checked ? '1' : '0');
+        args.push('--cr-blood', document.getElementById('cr-blood').checked ? '1' : '0');
+        args.push('--cr-corpses', document.getElementById('cr-corpses').checked ? '1' : '0');
+        args.push('--cr-hud', document.getElementById('cr-hud').checked ? '1' : '0');
+        args.push('--cr-fullsnd', document.getElementById('cr-fullsnd').checked ? '1' : '0');
+        args.push('--cr-wide', document.getElementById('cr-widescreen').checked ? '1' : '0');
+      }
+
+      var fullCmd = args.join(' ');
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) { console.log(msg); };
+        bridge.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: fullCmd }));
+      } else {
+        console.log('Desktop SIM:', fullCmd);
+        setTimeout(function() {
+          toast.classList.add('hidden');
+          btn.innerHTML = '<span class="mr-2">' + i18n[currentLang].btn_launch + '</span><span>▶</span>';
+          isLaunching = false;
+        }, 2500);
+      }
+    }
+
+    // ======================== 2D SPATIAL NAVIGATION ========================
+    function getFocusables() {
+      var all = document.querySelectorAll('.tv-focus, .tv-focus-orange, .tv-focus-cyan, .tv-focus-emerald');
+      var list = [];
+      for (var i = 0; i < all.length; i++) {
+        var el = all[i];
+        if (el.offsetParent === null) continue;
+        var inp = el.querySelector('input');
+        if (inp && inp.disabled) continue;
+        if (el.classList.contains('pointer-events-none')) continue;
+        // Constrain navigation to the active panel + the shared top rows
+        // (nav tabs / engine tabs / language badges) so the cursor can never
+        // jump into a hidden panel's fields.
+        var owner = el.closest('[id^="view-"]');
+        if (owner && owner.id !== 'view-' + currentView) continue;
+        list.push(el);
+      }
+      return list;
+    }
+
+    // Left/right between the two STEROWANIE cards; otherwise, if the focused
+    // element is a scrollable card, up/down scrolls it instead of moving focus.
+    function navigate2D(dir) {
+      var active = document.activeElement;
+
+      if (active && active.classList && active.classList.contains('tv-focus') &&
+          active.scrollHeight > active.clientHeight + 4) {
+        if (dir === 'up' || dir === 'down') {
+          var step = Math.round(active.clientHeight * 0.45);
+          active.scrollTop += (dir === 'down' ? step : -step);
+          return;
+        }
+        if (dir === 'left' || dir === 'right') {
+          var otherId = (active.id === 'ctrl-pad-card') ? 'ctrl-remote-card' : 'ctrl-pad-card';
+          var other = document.getElementById(otherId);
+          if (other) {
+            other.focus();
+            if (other.scrollIntoView) other.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+            return;
+          }
+        }
+      }
+
+      var focusables = getFocusables();
+      if (focusables.length === 0) return;
+
+      if (!active || focusables.indexOf(active) === -1) {
+        focusables[0].focus();
+        return;
+      }
+
+      var r1 = active.getBoundingClientRect();
+      var cx1 = r1.left + r1.width / 2;
+      var cy1 = r1.top + r1.height / 2;
+
+      var bestEl = null;
+      var bestScore = Infinity;
+
+      for (var i = 0; i < focusables.length; i++) {
+        var el = focusables[i];
+        if (el === active) continue;
+        var r2 = el.getBoundingClientRect();
+        var cx2 = r2.left + r2.width / 2;
+        var cy2 = r2.top + r2.height / 2;
+
+        var dx = cx2 - cx1;
+        var dy = cy2 - cy1;
+
+        var valid = false;
+        var primary = 0;
+        var secondary = 0;
+
+        if (dir === 'up' && dy < -5) { valid = true; primary = -dy; secondary = Math.abs(dx); }
+        else if (dir === 'down' && dy > 5) { valid = true; primary = dy; secondary = Math.abs(dx); }
+        else if (dir === 'left' && dx < -5) { valid = true; primary = -dx; secondary = Math.abs(dy); }
+        else if (dir === 'right' && dx > 5) { valid = true; primary = dx; secondary = Math.abs(dy); }
+
+        if (valid) {
+          var score = primary + secondary * 2.2;
+          if (score < bestScore) {
+            bestScore = score;
+            bestEl = el;
+          }
+        }
+      }
+
+      if (bestEl) {
+        bestEl.focus();
+        if (bestEl.scrollIntoView) {
+          bestEl.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        }
+      }
+    }
+
+    function clickFocused() {
+      var active = document.activeElement;
+      if (!active) return;
+      if (active.tagName === 'LABEL') {
+        var radio = active.querySelector('input[type="radio"]');
+        var chk = active.querySelector('input[type="checkbox"]');
+        if (radio && !radio.disabled) {
+          radio.checked = true;
+          updateConfig();
+        } else if (chk && !chk.disabled) {
+          chk.checked = !chk.checked;
+          updateConfig();
+        }
+      } else if (active.click) {
+        active.click();
+      }
+    }
+
+    function handleBack() {
+      if (currentView !== 'play') {
+        setView('play');
+      } else {
+        if (typeof webOSSystem !== 'undefined' && webOSSystem.platformBack) {
+          webOSSystem.platformBack();
+        } else {
+          window.close();
+        }
+      }
+    }
+
+    // Remote Control Key Handling
+    document.addEventListener('keydown', function(e) {
+      var code = e.keyCode || e.which;
+      if (code === 38 || code === 19) { e.preventDefault(); navigate2D('up'); }
+      else if (code === 40 || code === 20) { e.preventDefault(); navigate2D('down'); }
+      else if (code === 37 || code === 21) { e.preventDefault(); navigate2D('left'); }
+      else if (code === 39 || code === 22) { e.preventDefault(); navigate2D('right'); }
+      else if (code === 13 || code === 23 || code === 96) { e.preventDefault(); clickFocused(); }
+      else if (code === 405 || code === 32 || code === 89 || code === 100) { e.preventDefault(); triggerLaunch(); }
+      else if (code === 406 || code === 88 || code === 99) { e.preventDefault(); setView(currentView === 'controls' ? 'play' : 'controls'); }
+      else if (code === 461 || code === 27 || code === 403 || code === 97) { e.preventDefault(); handleBack(); }
+      else if (code === 102) { setEngine('lzdoom'); }
+      else if (code === 103) { setEngine('crispy'); }
+    });
+
+    // ======================== EVDEV PAD BRIDGE (WEBSOCKET) ========================
+    var padWs = null;
+    function connectPadBridge() {
+      if (typeof PalmServiceBridge !== 'undefined') {
+        try {
+          var b = new PalmServiceBridge();
+          b.call(
+            'luna://org.webosbrew.hbchannel.service/exec',
+            JSON.stringify({ command: '/bin/sh -c "sh /media/developer/apps/usr/palm/applications/com.doom.launcher/start-pad-bridge.sh"' })
+          );
+        } catch (err) {}
+      }
+
+      setTimeout(openPadSocket, 400);
+    }
+
+    function openPadSocket() {
+      try {
+        padWs = new WebSocket('ws://127.0.0.1:9933');
+        padWs.onmessage = function(ev) {
+          try {
+            var msg = JSON.parse(ev.data);
+            var statusEl = document.getElementById('gamepad-status');
+            if (msg.type === 'connected') {
+              padConnectedName = (msg.name || 'Xbox Controller').substring(0, 22);
+              if (statusEl) {
+                statusEl.textContent = i18n[currentLang].pad_connected + padConnectedName;
+                statusEl.className = 'px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 mr-2';
+              }
+            } else if (msg.type === 'disconnected') {
+              padConnectedName = null;
+              if (statusEl) {
+                statusEl.textContent = i18n[currentLang].pad_waiting;
+                statusEl.className = 'px-2 py-0.5 rounded bg-[#181e2e] border border-[#263047] text-gray-400 mr-2';
+              }
+            } else if (msg.type === 'dir') {
+              navigate2D(msg.dir);
+            } else if (msg.type === 'btn') {
+              if (msg.btn === 'a') {
+                if (langStopFocused) { toggleLang(); langStopFocused = false; var ltA = document.getElementById('lang-toggle'); if (ltA) ltA.classList.remove('lang-focus'); }
+                else clickFocused();
+              }
+              else if (msg.btn === 'b') handleBack();
+              else if (msg.btn === 'x') setView(currentView === 'controls' ? 'play' : 'controls');
+              else if (msg.btn === 'y') triggerLaunch();
+              else if (msg.btn === 'lt') { cycleView(-1); }
+              else if (msg.btn === 'rt') { cycleView(1); }
+              else if (msg.btn === 'view') { setEngine('lzdoom'); }
+              else if (msg.btn === 'menu') { setEngine('crispy'); }
+              else if (msg.btn === 'l3') { setEngine('lzdoom'); }
+              else if (msg.btn === 'r3') { setEngine('crispy'); }
+              else if (msg.btn === 'xbox') { cycleView(1); }
+            }
+          } catch (e) {}
+        };
+        padWs.onclose = function() {
+          setTimeout(openPadSocket, 1500);
+        };
+        padWs.onerror = function() {
+          try { padWs.close(); } catch (e) {}
+        };
+      } catch (e) {}
+    }
+
+    window.addEventListener('beforeunload', function() {
+      try { if (padWs) padWs.close(); } catch (e) {}
+    });
+
+    // Fallback Web Gamepad API for desktop simulation
+    var lastPadMove = 0;
+    var prevBtn = {};
+    function pollGamepadFallback() {
+      var gps = navigator.getGamepads ? navigator.getGamepads() : [];
+      var gp = null;
+      for (var g = 0; g < gps.length; g++) {
+        if (gps[g] && gps[g].connected) { gp = gps[g]; break; }
+      }
+      if (gp) {
+        if (gp.buttons[0] && gp.buttons[0].pressed && !prevBtn[0]) clickFocused();
+        if (gp.buttons[1] && gp.buttons[1].pressed && !prevBtn[1]) handleBack();
+        if (gp.buttons[2] && gp.buttons[2].pressed && !prevBtn[2]) setView(currentView === 'controls' ? 'play' : 'controls');
+        if (gp.buttons[3] && gp.buttons[3].pressed && !prevBtn[3]) triggerLaunch();
+        // Both bumper pairs cycle panels: the pad reports the physical
+        // LB/RB bumpers as evdev LT/RT, so buttons[4..7] all map to cycleView.
+        if (gp.buttons[4] && gp.buttons[4].pressed && !prevBtn[4]) cycleView(-1);
+        if (gp.buttons[5] && gp.buttons[5].pressed && !prevBtn[5]) cycleView(1);
+        if (gp.buttons[6] && gp.buttons[6].pressed && !prevBtn[6]) cycleView(-1);
+        if (gp.buttons[7] && gp.buttons[7].pressed && !prevBtn[7]) cycleView(1);
+        if (gp.buttons[8] && gp.buttons[8].pressed && !prevBtn[8]) setEngine('lzdoom');
+        if (gp.buttons[9] && gp.buttons[9].pressed && !prevBtn[9]) setEngine('crispy');
+        if (gp.buttons[10] && gp.buttons[10].pressed && !prevBtn[10]) setEngine('lzdoom');
+        if (gp.buttons[11] && gp.buttons[11].pressed && !prevBtn[11]) setEngine('crispy');
+        for (var b = 0; b < gp.buttons.length; b++) prevBtn[b] = gp.buttons[b] && gp.buttons[b].pressed;
+
+        var now = Date.now();
+        if (now - lastPadMove > 180) {
+          var ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+          if ((gp.buttons[12] && gp.buttons[12].pressed) || ay < -0.5) { navigate2D('up'); lastPadMove = now; }
+          else if ((gp.buttons[13] && gp.buttons[13].pressed) || ay > 0.5) { navigate2D('down'); lastPadMove = now; }
+          else if ((gp.buttons[14] && gp.buttons[14].pressed) || ax < -0.5) { navigate2D('left'); lastPadMove = now; }
+          else if ((gp.buttons[15] && gp.buttons[15].pressed) || ax > 0.5) { navigate2D('right'); lastPadMove = now; }
+        }
+      }
+      requestAnimationFrame(pollGamepadFallback);
+    }
+
+    // ======================== SCREENSAVER INHIBITOR ========================
+    function initScreensaverGuard() {
+      if (typeof webOSSystem !== 'undefined') {
+        try { webOSSystem.keepAlive = true; } catch(e) {}
+      }
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          try {
+            var data = JSON.parse(msg);
+            if (data && data.timestamp && msg.indexOf('Active') !== -1) {
+              var respBridge = new PalmServiceBridge();
+              respBridge.call(
+                'luna://com.webos.service.tvpower/power/responseScreenSaverRequest',
+                JSON.stringify({ clientName: 'com.doom.launcher', ack: false, timestamp: data.timestamp })
+              );
+            }
+          } catch (err) {}
+        };
+        bridge.call(
+          'luna://com.webos.service.tvpower/power/registerScreenSaverRequest',
+          JSON.stringify({ subscribe: true, clientName: 'com.doom.launcher' })
+        );
+      }
+    }
+
+    window.addEventListener('load', function() {
+      window.focus();
+      updateConfig();
+      initScreensaverGuard();
+      connectPadBridge();
+      var first = document.getElementById('first-iwad');
+      if (first) first.focus();
+      requestAnimationFrame(pollGamepadFallback);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+/*
+ * pad-bridge.js - RFC 6455 WebSocket bridge for pad-reader (Node v8.12.0 compatible)
+ */
+var http = require('http');
+var crypto = require('crypto');
+var fs = require('fs');
+var spawn = require('child_process').spawn;
+var path = require('path');
+
+var PORT = 9933;
+var PID_FILE = '/tmp/doom-pad-bridge.pid';
+var DIR = __dirname;
+
+// Kill previous instance if running
+try {
+  if (fs.existsSync(PID_FILE)) {
+    var oldPid = parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10);
+    if (oldPid && oldPid !== process.pid) {
+      try { process.kill(oldPid, 'SIGTERM'); } catch (e) {}
+    }
+  }
+} catch (e) {}
+try { fs.writeFileSync(PID_FILE, String(process.pid)); } catch (e) {}
+
+var clients = [];
+var lastPadState = '{"type":"disconnected"}';
+var shutdownTimer = null;
+
+var readerPath = path.join(DIR, 'pad-reader');
+// ares-install strips the exec bit, so chmod it first and run it via /bin/sh
+var reader = spawn('/bin/sh', ['-c', 'chmod +x "' + readerPath + '" 2>/dev/null; exec "' + readerPath + '"'], { stdio: ['ignore', 'pipe', 'ignore'] });
+
+function cleanupAndExit() {
+  try { reader.kill('SIGKILL'); } catch (e) {}
+  try { fs.unlinkSync(PID_FILE); } catch (e) {}
+  process.exit(0);
+}
+
+process.on('SIGTERM', cleanupAndExit);
+process.on('SIGINT', cleanupAndExit);
+
+function sendWsText(socket, text) {
+  try {
+    var buf = Buffer.from(text, 'utf8');
+    var len = buf.length;
+    var header;
+    if (len < 126) {
+      header = Buffer.alloc(2);
+      header[0] = 0x81;
+      header[1] = len;
+    } else {
+      header = Buffer.alloc(4);
+      header[0] = 0x81;
+      header[1] = 126;
+      header.writeUInt16BE(len, 2);
+    }
+    socket.write(Buffer.concat([header, buf]));
+  } catch (e) {}
+}
+
+function broadcast(text) {
+  for (var i = clients.length - 1; i >= 0; i--) {
+    var sock = clients[i];
+    if (sock.destroyed) {
+      clients.splice(i, 1);
+    } else {
+      sendWsText(sock, text);
+    }
+  }
+}
+
+var lineBuf = '';
+reader.stdout.on('data', function(chunk) {
+  lineBuf += chunk.toString('utf8');
+  var lines = lineBuf.split('\n');
+  lineBuf = lines.pop();
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim();
+    if (!line) continue;
+    if (line.indexOf('"connected"') !== -1 || line.indexOf('"disconnected"') !== -1) {
+      lastPadState = line;
+    }
+    broadcast(line);
+  }
+});
+
+var server = http.createServer(function(req, res) {
+  res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+  res.end('{"ok":true}');
+});
+
+server.on('upgrade', function(req, socket) {
+  var key = req.headers['sec-websocket-key'];
+  if (!key) { socket.destroy(); return; }
+  var accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write(
+    'HTTP/1.1 101 Switching Protocols\r\n' +
+    'Upgrade: websocket\r\n' +
+    'Connection: Upgrade\r\n' +
+    'Sec-WebSocket-Accept: ' + accept + '\r\n\r\n'
+  );
+
+  if (shutdownTimer) {
+    clearTimeout(shutdownTimer);
+    shutdownTimer = null;
+  }
+
+  clients.push(socket);
+  sendWsText(socket, lastPadState);
+
+  socket.on('close', function() {
+    var idx = clients.indexOf(socket);
+    if (idx !== -1) clients.splice(idx, 1);
+    if (clients.length === 0) {
+      shutdownTimer = setTimeout(cleanupAndExit, 4000);
+    }
+  });
+  socket.on('error', function() {});
+});
+
+// Safety idle exit if UI never connects
+shutdownTimer = setTimeout(function() {
+  if (clients.length === 0) cleanupAndExit();
+}, 30000);
+
+server.listen(PORT, '127.0.0.1');
