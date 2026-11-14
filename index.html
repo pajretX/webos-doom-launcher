@@ -216,7 +216,12 @@
               <span class="w-2.5 h-2.5 rounded-full bg-red-500 mr-2" style="box-shadow: 0 0 8px #ef4444;"></span>
               <span data-i18n="sec1_title">1. Gra Bazowa (IWAD)</span>
             </h2>
-            <span id="iwad-badge" class="text-[13px] text-red-400 font-mono font-bold">DOOM.WAD</span>
+            <div class="flex items-center gap-2">
+              <button id="btn-iwad-help" type="button" onclick="openIwadHelpModal()" tabindex="0" class="tv-focus px-2 py-0.5 rounded bg-cyan-950/60 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-300 font-bold text-[10px] uppercase flex items-center gap-1 cursor-pointer">
+                💡 <span data-i18n="iwad_help_btn">Gdzie zdobyć gry?</span>
+              </button>
+              <span id="iwad-badge" class="text-[13px] text-red-400 font-mono font-bold">DOOM.WAD</span>
+            </div>
           </div>
 
           <div class="grid grid-cols-3 gap-2 overflow-y-auto p-1.5" style="flex: 1 1 0%; min-height: 0; align-content: start;">
@@ -1074,6 +1079,23 @@
               </div>
             </div>
 
+            <!-- DOOM_LG Folder Guide Legend -->
+            <div class="mt-2 p-3 rounded-lg bg-[#0d111a] border border-[#263047] text-[11px] text-gray-300">
+              <div class="font-bold text-xs text-white mb-1.5 flex items-center justify-between">
+                <span data-i18n="stor_legend_title">📁 Struktura folderu DOOM_LG:</span>
+                <button type="button" onclick="openIwadHelpModal()" tabindex="0" class="tv-focus px-2 py-0.5 rounded bg-cyan-950/60 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-300 font-bold text-[10px] uppercase cursor-pointer">
+                  💡 <span data-i18n="iwad_help_btn_short">Pomoc IWAD</span>
+                </button>
+              </div>
+              <ul class="space-y-1 font-mono text-[10.5px]">
+                <li><span class="text-red-400 font-bold">iwads/</span> &nbsp;&mdash; Oryginalne gry (DOOM.WAD, DOOM2.WAD) ze Steam/GOG</li>
+                <li><span class="text-purple-400 font-bold">megawads/</span> &mdash; Dodatki i megawady (.wad)</li>
+                <li><span class="text-emerald-400 font-bold">mods/</span> &nbsp;&mdash; Modyfikacje rozgrywki (.pk3, .wad)</li>
+                <li><span class="text-blue-400 font-bold">sound-packs/</span> &mdash; Paczki muzyczne Roland SC-55 (.zip, .sf2)</li>
+                <li><span class="text-cyan-400 font-bold">saves/</span> &nbsp;&mdash; Zapisy stanu gry</li>
+              </ul>
+            </div>
+
             
               <!-- RAM Guard Status Card -->
               <div class="mt-3 p-3 rounded-lg bg-[#0d111a] border border-[#263047]">
@@ -1213,6 +1235,17 @@
               <span data-i18n="dl_refresh_catalog">Odśwież</span>
             </button>
           </div>
+        </div>
+
+        <!-- IWAD Notice Banner -->
+        <div class="p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 flex items-center justify-between text-xs text-cyan-200 flex-shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-base">💡</span>
+            <span data-i18n="dl_iwad_notice_text">Pobieralnia udostępnia wyłącznie bezpłatne mody społecznościowe. Pełne gry (<b class="text-white">DOOM.WAD, DOOM2.WAD</b>) skopiuj z własnej kopii (Steam / GOG) do folderu <b class="text-cyan-300 font-mono">DOOM_LG/iwads</b>.</span>
+          </div>
+          <button type="button" onclick="openIwadHelpModal()" tabindex="0" class="tv-focus px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] uppercase tracking-wider flex-shrink-0 cursor-pointer ml-3">
+            <span data-i18n="iwad_help_btn_short">Jak dodać?</span>
+          </button>
         </div>
 
         <!-- Filter Bar: Category Tabs + Engine Filter -->
@@ -1512,6 +1545,62 @@
     </div>
   </div>
 
+  <!-- MODAL: IWAD / GAME FILES HELP -->
+  <div id="iwad-help-modal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-6 backdrop-blur-sm">
+    <div class="bg-[#121622] border-2 border-cyan-500/60 rounded-2xl w-full max-w-2xl p-6 shadow-2xl flex flex-col">
+      <div class="flex items-center pb-3 border-b border-[#202738] mb-4">
+        <div class="w-10 h-10 rounded-xl bg-cyan-600/20 border border-cyan-500/50 flex items-center justify-center text-cyan-400 mr-3 text-2xl font-bold">
+          💡
+        </div>
+        <div>
+          <h2 class="text-lg font-bold text-white tracking-wide uppercase" data-i18n="iwad_modal_title">Jak dodać pełne wersje gier (IWAD)?</h2>
+          <p class="text-xs text-gray-400" data-i18n="iwad_modal_sub">Instrukcja legalnego dodawania DOOM.WAD i DOOM2.WAD</p>
+        </div>
+      </div>
+      <div class="space-y-3 mb-5 text-xs text-gray-200 leading-relaxed overflow-y-auto max-h-[60vh] pr-1">
+        <div class="p-3 rounded-xl bg-[#181e2e] border border-[#202738]">
+          <div class="font-bold text-white mb-1 flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-cyan-600/30 text-cyan-400 font-mono text-[10px]">KROK 1</span>
+            <span data-i18n="iwad_step1_title">Twoja legalna kopia gry (PC / Steam / GOG)</span>
+          </div>
+          <p class="text-gray-300" data-i18n="iwad_step1_desc">
+            Pełne wersje gier są własnością id Software / ZeniMax i nie są pobierane przez aplikację. Wystarczy skopiować pliki ze swojej zainstalowanej gry z platformy <b>Steam</b>, <b>GOG</b> lub płyty CD. Szukaj plików o nazwach:
+            <span class="block mt-1 font-mono text-emerald-400 font-bold">DOOM.WAD, DOOM2.WAD, PLUTONIA.WAD, TNT.WAD</span>
+          </p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-[#181e2e] border border-[#202738]">
+          <div class="font-bold text-white mb-1 flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-cyan-600/30 text-cyan-400 font-mono text-[10px]">KROK 2</span>
+            <span data-i18n="iwad_step2_title">Gdzie wrzucić pliki na TV?</span>
+          </div>
+          <p class="text-gray-300 mb-2" data-i18n="iwad_step2_desc">
+            Włóż pendrive USB do komputera lub połącz się ze swoim udziałem sieciowym SMB i wklej pliki do podkatalogu <b>iwads/</b>:
+          </p>
+          <div class="bg-[#0b0e14] p-2.5 rounded-lg border border-[#222838] font-mono text-[11px] text-cyan-300 space-y-1">
+            <div>• Pendrive USB: <span class="text-white">X:\DOOM_LG\iwads\DOOM.WAD</span></div>
+            <div>• Dysk sieciowy (SMB): <span class="text-white">\\twoj-serwer\udzial\DOOM_LG\iwads\</span></div>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-[#181e2e] border border-[#202738]">
+          <div class="font-bold text-white mb-1 flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-cyan-600/30 text-cyan-400 font-mono text-[10px]">KROK 3</span>
+            <span data-i18n="iwad_step3_title">Automatyczne wykrycie i gra!</span>
+          </div>
+          <p class="text-gray-300" data-i18n="iwad_step3_desc">
+            Po podłączeniu nośnika USB lub połączeniu SMB do TV, launcher natychmiast wykryje pełną wersję gry i odblokuje wszystkie epizody oraz poziomy.
+          </p>
+        </div>
+      </div>
+      <div class="flex justify-end pt-2 border-t border-[#202738]">
+        <button id="btn-iwad-help-ok" type="button" onclick="closeIwadHelpModal()" tabindex="0" class="tv-focus py-3 px-8 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg cursor-pointer">
+          <span data-i18n="btn_understand">ROZUMIEM</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
 <!-- FOOTER BAR -->
   <footer style="height: 52px; flex-shrink: 0;" class="px-5 bg-[#0d1018] border-t border-[#1e2433] flex items-center justify-between text-xs text-gray-400">
     <div class="flex items-center">
@@ -1749,6 +1838,18 @@
         saves_mgr_desc: 'Podgląd screenshotów, zarządzanie i bezpieczne usuwanie stanów gier (LZDoom & Crispy Doom).',
         saves_btn_open: '💾 Otwórz Menedżer Zapisów',
         saves_btn_delete_all: 'Wyczyść wszystkie zapisy',
+        iwad_help_btn: 'Skąd wziąć gry?',
+        iwad_help_btn_short: 'Pomoc IWAD',
+        dl_iwad_notice_text: 'Pobieralnia udostępnia wyłącznie bezpłatne mody społecznościowe. Pełne gry (<b class="text-white">DOOM.WAD, DOOM2.WAD</b>) skopiuj z własnej kopii (Steam / GOG) do folderu <b class="text-cyan-300 font-mono">DOOM_LG/iwads</b>.',
+        stor_legend_title: '📁 Struktura folderu DOOM_LG:',
+        iwad_modal_title: 'Jak dodać pełne wersje gier (IWAD)?',
+        iwad_modal_sub: 'Instrukcja legalnego dodawania DOOM.WAD i DOOM2.WAD',
+        iwad_step1_title: 'Twoja legalna kopia gry (PC / Steam / GOG)',
+        iwad_step1_desc: 'Pełne wersje gier są własnością id Software / ZeniMax i nie są pobierane przez aplikację. Wystarczy skopiować pliki ze swojej zainstalowanej gry z platformy <b>Steam</b>, <b>GOG</b> lub płyty CD. Szukaj plików o nazwach: <span class="block mt-1 font-mono text-emerald-400 font-bold">DOOM.WAD, DOOM2.WAD, PLUTONIA.WAD, TNT.WAD</span>',
+        iwad_step2_title: 'Gdzie wrzucić pliki na TV?',
+        iwad_step2_desc: 'Włóż pendrive USB do komputera lub połącz się ze swoim udziałem sieciowym SMB i wklej pliki do podkatalogu <b>iwads/</b>:',
+        iwad_step3_title: 'Automatyczne wykrycie i gra!',
+        iwad_step3_desc: 'Po podłączeniu nośnika USB lub połączeniu SMB do TV, launcher natychmiast wykryje pełną wersję gry i odblokuje wszystkie epizody oraz poziomy.',
         smb_scan_btn: '🔍 Skanuj sieć',
         smb_scan_scanning: '⏳ Skanowanie...',
         ft_dpad: '<b class="text-white">D-PAD</b>: NAWIGACJA',
@@ -1974,6 +2075,18 @@
         saves_mgr_desc: 'Preview screenshots, manage and safely delete save game files (LZDoom & Crispy Doom).',
         saves_btn_open: '💾 Open Save Manager',
         saves_btn_delete_all: 'Delete all saves',
+        iwad_help_btn: 'Where to get games?',
+        iwad_help_btn_short: 'IWAD Help',
+        dl_iwad_notice_text: 'Downloader provides free community mods only. Copy full commercial games (<b class="text-white">DOOM.WAD, DOOM2.WAD</b>) from your legal copy (Steam / GOG) to <b class="text-cyan-300 font-mono">DOOM_LG/iwads</b> folder.',
+        stor_legend_title: '📁 DOOM_LG Folder Structure:',
+        iwad_modal_title: 'How to add full Doom games (IWAD)?',
+        iwad_modal_sub: 'Instructions for legally adding DOOM.WAD and DOOM2.WAD',
+        iwad_step1_title: 'Your legal copy of the game (PC / Steam / GOG)',
+        iwad_step1_desc: 'Full games are proprietary to id Software / ZeniMax and are not downloaded by the app. Copy them from your installed game on Steam, GOG, or CD. Look for files named: <span class="block mt-1 font-mono text-emerald-400 font-bold">DOOM.WAD, DOOM2.WAD, PLUTONIA.WAD, TNT.WAD</span>',
+        iwad_step2_title: 'Where to put files on TV?',
+        iwad_step2_desc: 'Insert your USB drive into a PC or connect to your SMB network share and paste files into the iwads/ subfolder:',
+        iwad_step3_title: 'Auto-detection and play!',
+        iwad_step3_desc: 'Once connected to the TV, the launcher automatically detects full games and unlocks all episodes and levels.',
         smb_scan_btn: '🔍 Scan Network',
         smb_scan_scanning: '⏳ Scanning...',
         ft_dpad: '<b class="text-white">D-PAD</b>: NAVIGATE',
@@ -3923,6 +4036,26 @@
     }
 
     // ===================================================================
+    // IWAD / GAME FILES HELP MODAL
+    // ===================================================================
+    var isIwadHelpModalOpen = false;
+
+    function openIwadHelpModal() {
+      isIwadHelpModalOpen = true;
+      var modal = document.getElementById('iwad-help-modal');
+      if (modal) modal.classList.remove('hidden');
+      var btn = document.getElementById('btn-iwad-help-ok');
+      if (btn) btn.focus();
+    }
+
+    function closeIwadHelpModal() {
+      isIwadHelpModalOpen = false;
+      var modal = document.getElementById('iwad-help-modal');
+      if (modal) modal.classList.add('hidden');
+      focusFirstInPanel(currentView);
+    }
+
+    // ===================================================================
     // SAVE GAME MANAGER (LZDOOM & CRISPY DOOM)
     // ===================================================================
     var isSavesManagerModalOpen = false;
@@ -4661,7 +4794,8 @@
 
     function getFocusables() {
       var activeModal = null;
-      if (isUsbDetectModalOpen) activeModal = document.getElementById('usb-detect-modal');
+      if (isIwadHelpModalOpen) activeModal = document.getElementById('iwad-help-modal');
+      else if (isUsbDetectModalOpen) activeModal = document.getElementById('usb-detect-modal');
       else if (isUsbCancelModalOpen) activeModal = document.getElementById('usb-cancel-modal');
       else if (isUsbReadOnlyModalOpen) activeModal = document.getElementById('usb-readonly-modal');
       else if (isSaveDeleteModalOpen) activeModal = document.getElementById('save-delete-modal');
@@ -4817,6 +4951,7 @@
     }
 
     function handleBack() {
+      if (isIwadHelpModalOpen) { closeIwadHelpModal(); return; }
       if (isSaveDeleteModalOpen) { closeSaveDeleteModal(); return; }
       if (isSaveDeleteAllModalOpen) { closeSaveDeleteAllModal(); return; }
       if (isSavesManagerModalOpen) { closeSavesManagerModal(); return; }
