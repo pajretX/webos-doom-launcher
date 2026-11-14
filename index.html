@@ -931,6 +931,20 @@
                 <input id="smb-subdir" type="text" placeholder="doom" class="tv-focus w-full px-3 py-2 rounded-lg bg-[#0d111a] border border-[#263047] text-white text-xs font-mono outline-none">
               </div>
 
+              <!-- Automount on TV Boot Toggle -->
+              <div class="mb-3">
+                <label id="smb-automount-label" tabindex="0" class="tv-focus flex items-center justify-between p-2.5 rounded-lg bg-[#0d111a] border border-[#263047] cursor-pointer hover:border-cyan-500/40">
+                  <div class="flex items-center gap-2">
+                    <input id="smb-automount-cb" type="checkbox" onchange="toggleAutomountSetting()" class="w-4 h-4 accent-cyan-500 rounded cursor-pointer">
+                    <span class="text-xs font-semibold text-gray-200" data-i18n="stor_smb_automount_lbl">Montuj automatycznie przy starcie TV</span>
+                  </div>
+                  <span id="smb-automount-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400">WYŁĄCZONE</span>
+                </label>
+                <p class="text-[10px] text-gray-500 mt-1 pl-1" data-i18n="stor_smb_automount_desc">
+                  Tworzy skrypt w /var/lib/webosbrew/init.d/95-doom-smb (automount on TV boot).
+                </p>
+              </div>
+
               <!-- Status message -->
               <div id="smb-status-msg" class="text-xs font-mono text-gray-400 p-2 rounded bg-[#0d111a] border border-[#263047] mb-3 min-h-[34px] flex items-center">
                 Wpisz parametry udziału SMB i zatwierdź przyciskiem.
@@ -1252,6 +1266,8 @@
         stor_smb_user_lbl: 'Użytkownik (Login):',
         stor_smb_pass_lbl: 'Hasło (Password):',
         stor_smb_subdir_lbl: 'Podkatalog z WAD-ami (opcjonalny):',
+        stor_smb_automount_lbl: 'Montuj automatycznie przy starcie TV',
+        stor_smb_automount_desc: 'Tworzy skrypt w /var/lib/webosbrew/init.d/95-doom-smb. Zasób SMB podnosi się sam po restarcie telewizora.',
         stor_btn_mount: 'Zapisz i Połącz',
         stor_btn_unmount: 'Rozłącz',
         stor_usb_box_title: 'Pamięć USB (Pendrive / Dysk)',
@@ -1412,6 +1428,8 @@
         stor_smb_user_lbl: 'Username (Login):',
         stor_smb_pass_lbl: 'Password:',
         stor_smb_subdir_lbl: 'WAD Subdirectory (optional):',
+        stor_smb_automount_lbl: 'Auto-mount on TV boot (Startup Script)',
+        stor_smb_automount_desc: 'Installs startup script in /var/lib/webosbrew/init.d/95-doom-smb so SMB mounts automatically after TV restart.',
         stor_btn_mount: 'Save & Connect',
         stor_btn_unmount: 'Disconnect',
         stor_usb_box_title: 'USB Storage (Drive / Flash)',
@@ -2625,6 +2643,21 @@
         }
       }
 
+      // Update SMB Automount checkbox & badge
+      var autoCb = document.getElementById('smb-automount-cb');
+      var autoBadge = document.getElementById('smb-automount-badge');
+      if (autoCb && autoBadge) {
+        var isAuto = (data.automount_enabled === true) || (data.saved_smb && data.saved_smb.automount === true);
+        autoCb.checked = isAuto;
+        if (isAuto) {
+          autoBadge.textContent = (currentLang === 'pl') ? 'WŁĄCZONE' : 'ENABLED';
+          autoBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30';
+        } else {
+          autoBadge.textContent = (currentLang === 'pl') ? 'WYŁĄCZONE' : 'DISABLED';
+          autoBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400 border border-gray-700';
+        }
+      }
+
       // Status badge in top right
       var badge = document.getElementById('storage-status-badge');
       var statusText = document.getElementById('storage-status-text');
@@ -2710,6 +2743,8 @@
       var user = (document.getElementById('smb-user').value || '').trim();
       var pass = (document.getElementById('smb-pass').value || '').trim();
       var subdir = (document.getElementById('smb-subdir').value || '').trim();
+      var autoCb = document.getElementById('smb-automount-cb');
+      var autoVal = (autoCb && autoCb.checked) ? '1' : '0';
 
       if (!host || !share) {
         showToast((currentLang === 'pl') ? '❌ Podaj adres IP i nazwę udziału!' : '❌ Enter IP host and share name!');
@@ -2739,7 +2774,7 @@
           refreshStorageStatus();
         };
         var cmd = '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --smb-mount "' +
-          host + '" "' + share + '" "' + user + '" "' + pass + '" "' + subdir + '"';
+          host + '" "' + share + '" "' + user + '" "' + pass + '" "' + subdir + '" "' + autoVal + '"';
         bridge.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: cmd }));
       } else {
         // Desktop test simulation
@@ -2747,6 +2782,63 @@
           showToast((currentLang === 'pl') ? '✓ [Symulacja] Zapisano i zamontowano SMB!' : '✓ [Sim] Saved and mounted SMB!');
           refreshStorageStatus();
         }, 500);
+      }
+    }
+
+    function toggleAutomountSetting() {
+      var cb = document.getElementById('smb-automount-cb');
+      if (!cb) return;
+      var host = (document.getElementById('smb-host').value || '').trim();
+      var share = (document.getElementById('smb-share').value || '').trim();
+      var user = (document.getElementById('smb-user').value || '').trim();
+      var pass = (document.getElementById('smb-pass').value || '').trim();
+      var subdir = (document.getElementById('smb-subdir').value || '').trim();
+
+      var enable = cb.checked;
+      var autoBadge = document.getElementById('smb-automount-badge');
+      if (autoBadge) {
+        if (enable) {
+          autoBadge.textContent = (currentLang === 'pl') ? 'WŁĄCZONE' : 'ENABLED';
+          autoBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30';
+        } else {
+          autoBadge.textContent = (currentLang === 'pl') ? 'WYŁĄCZONE' : 'DISABLED';
+          autoBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-gray-800 text-gray-400 border border-gray-700';
+        }
+      }
+
+      if (typeof PalmServiceBridge !== 'undefined') {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function(msg) {
+          try {
+            var raw = JSON.parse(msg);
+            var outText = raw.stdout || raw.text || '';
+            var parsed = raw;
+            if (outText) {
+              try { parsed = JSON.parse(outText); } catch(e) {}
+            }
+            if (parsed.returnValue) {
+              showToast(enable
+                ? ((currentLang === 'pl') ? '✓ Włączono autostart SMB (/var/lib/webosbrew/init.d/95-doom-smb)' : '✓ SMB auto-mount on TV boot enabled')
+                : ((currentLang === 'pl') ? '✓ Wyłączono autostart SMB przy starcie TV' : '✓ SMB auto-mount disabled')
+              );
+            } else {
+              showToast('❌ ' + (parsed.error || 'Błąd konfiguracji autostartu'));
+              cb.checked = !enable;
+            }
+          } catch(e) {
+            showToast('❌ Błąd konfiguracji autostartu');
+          }
+          refreshStorageStatus();
+        };
+        var cmd = '/media/developer/apps/usr/palm/applications/com.doom.launcher/launch.sh --smb-automount "' +
+          (enable ? '1' : '0') + '" "' + host + '" "' + share + '" "' + user + '" "' + pass + '" "' + subdir + '"';
+        bridge.call('luna://org.webosbrew.hbchannel.service/exec', JSON.stringify({ command: cmd }));
+      } else {
+        // Desktop test simulation
+        showToast(enable
+          ? ((currentLang === 'pl') ? '✓ [Symulacja] Włączono autostart SMB przy starcie TV' : '✓ [Sim] SMB auto-mount enabled')
+          : ((currentLang === 'pl') ? '✓ [Symulacja] Wyłączono autostart SMB' : '✓ [Sim] SMB auto-mount disabled')
+        );
       }
     }
 

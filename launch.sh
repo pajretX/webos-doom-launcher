@@ -67,7 +67,11 @@ while [ $# -gt 0 ]; do
       exit 0
       ;;
     --smb-mount)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py mount "$2" "$3" "$4" "$5" "$6"
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py mount "$2" "$3" "$4" "$5" "$6" "$7"
+      exit 0
+      ;;
+    --smb-automount)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py automount "$2" "$3" "$4" "$5" "$6" "$7"
       exit 0
       ;;
     --smb-unmount)

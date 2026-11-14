@@ -15,6 +15,141 @@ SMB_MNT = "/media/developer/doom_smb"
 ACTIVE_SYMLINK = "/media/developer/doom_active"
 CONF_FILE = os.path.join(APP_DIR, "smb.conf")
 JAILS = ["com.crispy.doom", "com.lzdoom", "com.doom.launcher"]
+INIT_D_DIR = "/var/lib/webosbrew/init.d"
+AUTO_SCRIPT = os.path.join(INIT_D_DIR, "95-doom-smb")
+
+def is_automount_enabled():
+    return os.path.isfile(AUTO_SCRIPT) and os.access(AUTO_SCRIPT, os.X_OK)
+
+def set_automount(enable, host=None, share=None, user=None, password=None, subdir="doom"):
+    host = (host or "").strip()
+    share = (share or "").strip().lstrip("/\\")
+    user = (user or "").strip()
+    password = (password or "").strip()
+    subdir = (subdir or "").strip().strip("/\\")
+
+    # If missing parameters, read from CONF_FILE
+    if (not host or not share) and os.path.isfile(CONF_FILE):
+        try:
+            with open(CONF_FILE, "r") as f:
+                saved = json.load(f)
+                host = host or saved.get("host", "")
+                share = share or saved.get("share", "")
+                user = user or saved.get("user", "")
+                password = password or saved.get("password", "")
+                subdir = subdir or saved.get("subdir", "doom")
+        except Exception:
+            pass
+
+    if enable:
+        if not host or not share:
+            return {"returnValue": False, "error": "Brak adresu IP lub nazwy udzialu do utworzenia autostartu."}
+
+        script_content = """#!/bin/sh
+# webOS Doom SMB Autostart Mount Script
+# Generated automatically by webOS Doom Launcher
+SERVER_IP="%s"
+SHARE_NAME="%s"
+MOUNT_POINT="%s"
+ACTIVE_LINK="%s"
+SUBDIR="%s"
+SMB_USER="%s"
+SMB_PASS="%s"
+APPS="com.doom.launcher com.crispy.doom com.lzdoom"
+
+(
+    mkdir -p "$MOUNT_POINT"
+    # Wait up to 60s for network stack to become ready
+    for attempt in $(seq 1 30); do
+        if ping -c 1 -W 2 "$SERVER_IP" >/dev/null 2>&1; then
+            break
+        fi
+        sleep 2
+    done
+
+    # Mount CIFS share
+    OPTS="iocharset=utf8,noperm,uid=5433,gid=5000,file_mode=0777,dir_mode=0777"
+    if [ -n "$SMB_USER" ]; then
+        OPTS="$OPTS,username=$SMB_USER"
+    else
+        OPTS="$OPTS,guest"
+    fi
+    if [ -n "$SMB_PASS" ]; then
+        OPTS="$OPTS,password=$SMB_PASS"
+    fi
+
+    if ! grep -qs " $MOUNT_POINT " /proc/mounts; then
+        mount -t cifs -o "$OPTS" "//$SERVER_IP/$SHARE_NAME" "$MOUNT_POINT" >/dev/null 2>&1
+    fi
+
+    if grep -qs " $MOUNT_POINT " /proc/mounts; then
+        # Setup active directory link
+        TARGET="$MOUNT_POINT"
+        if [ -n "$SUBDIR" ] && [ -d "$MOUNT_POINT/$SUBDIR" ]; then
+            TARGET="$MOUNT_POINT/$SUBDIR"
+        fi
+        ln -sfn "$TARGET" "$ACTIVE_LINK"
+
+        # Jail bind-mounts for native apps
+        for app in $APPS; do
+            jail_smb="/var/palm/jail/$app$MOUNT_POINT"
+            if [ -d "/var/palm/jail/$app" ]; then
+                mkdir -p "$jail_smb"
+                if ! grep -qs " $jail_smb " /proc/mounts; then
+                    mount --bind "$MOUNT_POINT" "$jail_smb" >/dev/null 2>&1
+                fi
+            fi
+            jail_act="/var/palm/jail/$app$ACTIVE_LINK"
+            if [ -d "/var/palm/jail/$app" ]; then
+                ln -sfn "$TARGET" "$jail_act"
+            fi
+        done
+    fi
+) >/dev/null 2>&1 &
+
+exit 0
+""" % (host, share, SMB_MNT, ACTIVE_SYMLINK, subdir, user, password)
+
+        try:
+            if not os.path.isdir(INIT_D_DIR):
+                os.makedirs(INIT_D_DIR)
+            with open(AUTO_SCRIPT, "w") as f:
+                f.write(script_content)
+            os.chmod(AUTO_SCRIPT, 0o755)
+
+            # Update smb.conf flag
+            if os.path.isfile(CONF_FILE):
+                try:
+                    with open(CONF_FILE, "r") as f:
+                        cfg = json.load(f)
+                    cfg["automount"] = True
+                    with open(CONF_FILE, "w") as f:
+                        json.dump(cfg, f, indent=2)
+                except Exception:
+                    pass
+
+            return {"returnValue": True, "automount": True, "path": AUTO_SCRIPT}
+        except Exception as e:
+            return {"returnValue": False, "error": "Nie udalo sie zapisac %s: %s" % (AUTO_SCRIPT, str(e))}
+    else:
+        try:
+            if os.path.isfile(AUTO_SCRIPT):
+                os.remove(AUTO_SCRIPT)
+
+            # Update smb.conf flag
+            if os.path.isfile(CONF_FILE):
+                try:
+                    with open(CONF_FILE, "r") as f:
+                        cfg = json.load(f)
+                    cfg["automount"] = False
+                    with open(CONF_FILE, "w") as f:
+                        json.dump(cfg, f, indent=2)
+                except Exception:
+                    pass
+
+            return {"returnValue": True, "automount": False}
+        except Exception as e:
+            return {"returnValue": False, "error": "Nie udalo sie usunac %s: %s" % (AUTO_SCRIPT, str(e))}
 
 def read_mounts():
     mounts = []
@@ -152,12 +287,13 @@ def get_storage_status():
         "smb_mounted": smb_mounted,
         "smb_path": smb_path,
         "saved_smb": saved_cfg,
+        "automount_enabled": is_automount_enabled(),
         "usb_list": usb_list,
         "wad_count": len(wads),
         "wads_sample": wads[:12]
     }
 
-def mount_smb(host, share, user, password, subdir="doom"):
+def mount_smb(host, share, user, password, subdir="doom", automount=None):
     host = (host or "").strip()
     share = (share or "").strip().lstrip("/\\")
     user = (user or "").strip()
@@ -239,12 +375,18 @@ def mount_smb(host, share, user, password, subdir="doom"):
 
     # Save configuration
     try:
+        is_auto = is_automount_enabled()
+        if automount is not None:
+            is_auto = True if (automount in [True, 1, "1", "true", "True", "yes"]) else False
+            set_automount(is_auto, host, share, user, password, subdir)
+
         cfg = {
             "host": host,
             "share": share,
             "user": user,
             "password": password,
             "subdir": subdir,
+            "automount": is_auto,
             "updated_at": time.strftime("%Y-%m-%d %H:%M:%S")
         }
         with open(CONF_FILE, "w") as f:
@@ -258,6 +400,7 @@ def mount_smb(host, share, user, password, subdir="doom"):
         "status": "mounted",
         "unc": unc,
         "active_dir": target_active,
+        "automount": is_auto,
         "wad_count": len(wads),
         "wads_sample": wads[:10]
     }
@@ -325,7 +468,16 @@ if __name__ == "__main__":
         user = sys.argv[4] if len(sys.argv) > 4 else ""
         password = sys.argv[5] if len(sys.argv) > 5 else ""
         subdir = sys.argv[6] if len(sys.argv) > 6 else "doom"
-        print(json.dumps(mount_smb(host, share, user, password, subdir)))
+        automount = sys.argv[7] if len(sys.argv) > 7 else None
+        print(json.dumps(mount_smb(host, share, user, password, subdir, automount)))
+    elif action in ["automount", "set_automount"]:
+        enable = (sys.argv[2] in ["1", "true", "True", "yes"]) if len(sys.argv) > 2 else False
+        host = sys.argv[3] if len(sys.argv) > 3 else ""
+        share = sys.argv[4] if len(sys.argv) > 4 else ""
+        user = sys.argv[5] if len(sys.argv) > 5 else ""
+        password = sys.argv[6] if len(sys.argv) > 6 else ""
+        subdir = sys.argv[7] if len(sys.argv) > 7 else "doom"
+        print(json.dumps(set_automount(enable, host, share, user, password, subdir)))
     elif action in ["unmount", "umount", "unmount_smb"]:
         print(json.dumps(unmount_smb()))
     elif action in ["init_usb", "usb_init"]:
