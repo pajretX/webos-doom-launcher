@@ -3278,6 +3278,9 @@
             updateConfig();
           }
         }
+      } else if (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') {
+        active.focus();
+        if (active.click) active.click();
       } else if (active.click) {
         active.click();
       }
@@ -3298,6 +3301,22 @@
     // Remote Control Key Handling
     document.addEventListener('keydown', function(e) {
       var code = e.keyCode || e.which;
+      var active = document.activeElement;
+
+      // When an input field is active, allow native typing and VKB navigation
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+        if (code === 13) {
+          active.blur();
+          return;
+        }
+        if (code === 461 || code === 27) {
+          e.preventDefault();
+          active.blur();
+          return;
+        }
+        return;
+      }
+
       if (code === 38 || code === 19) { e.preventDefault(); navigate2D('up'); }
       else if (code === 40 || code === 20) { e.preventDefault(); navigate2D('down'); }
       else if (code === 37 || code === 21) { e.preventDefault(); navigate2D('left'); }
