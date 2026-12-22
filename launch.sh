@@ -14,10 +14,6 @@ elif [ -d /media/developer/doom_smb/doom ]; then
   DOOM_DIR="/media/developer/doom_smb/doom"
 elif [ -d /media/developer/doom_smb ]; then
   DOOM_DIR="/media/developer/doom_smb"
-elif [ -d /media/developer/roms/doom ]; then
-  DOOM_DIR="/media/developer/roms/doom"
-elif [ -d /media/developer/roms ]; then
-  DOOM_DIR="/media/developer/roms"
 else
   for u in /media/usb/* /tmp/usb/*; do
     if [ -d "$u/DOOM_LG" ]; then DOOM_DIR="$u/DOOM_LG"; break; fi
@@ -67,6 +63,10 @@ CLEAN_RAM_TARGETS=""
 # Parse arguments
 while [ $# -gt 0 ]; do
   case "$1" in
+    --storage-sig)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py status_sig
+      exit 0
+      ;;
     --storage-status)
       python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py status
       exit 0
@@ -83,6 +83,14 @@ while [ $# -gt 0 ]; do
       python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py unmount
       exit 0
       ;;
+    --smb-delete|--smb-forget)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py delete_smb
+      exit 0
+      ;;
+    --scaffold)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py scaffold "$2"
+      exit 0
+      ;;
     --usb-init)
       python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py init_usb "$2"
       exit 0
@@ -96,15 +104,31 @@ while [ $# -gt 0 ]; do
       exit 0
       ;;
     --fetch-catalog)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py catalog
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py catalog "$2"
+      exit 0
+      ;;
+    --get-catalog-url)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py get_catalog_url
+      exit 0
+      ;;
+    --set-catalog-url)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py set_catalog_url "$2"
       exit 0
       ;;
     --download-package)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py download "$2" "$3" "$4"
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py download "$2" "$3" "$4" "$5" "$6"
+      exit 0
+      ;;
+    --download-progress)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py dl_progress "$2"
       exit 0
       ;;
     --delete-package)
       python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py delete_pkg "$2"
+      exit 0
+      ;;
+    --list-shares|--list-remote-shares)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py list_remote_shares "$2" "$3" "$4"
       exit 0
       ;;
     --scan-network)
@@ -121,6 +145,14 @@ while [ $# -gt 0 ]; do
       ;;
     --delete-all-saves)
       python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py delete_all_saves "$2"
+      exit 0
+      ;;
+    --check-tidy)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py check_tidy
+      exit 0
+      ;;
+    --execute-tidy)
+      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py execute_tidy
       exit 0
       ;;
     --clean-ram)
@@ -165,6 +197,23 @@ done
 
 mkdir -p "$CONF_DIR" "$CR_CONF_DIR" "$LZ_CONF_DIR" 2>/dev/null
 
+# Verify IWAD exists before configuring or launching
+IWAD_FOUND=0
+REAL_IWAD=""
+for p in "$DOOM_DIR/$IWAD" "$DOOM_DIR/iwads/$IWAD" "$APP_ROOT/wads/$IWAD"; do
+  if [ -f "$p" ]; then
+    IWAD_FOUND=1
+    REAL_IWAD="$p"
+    break
+  fi
+done
+
+if [ "$IWAD_FOUND" -eq 0 ] && [ "$DRY_RUN" -ne 1 ]; then
+  log "BLAD: Nie znaleziono gry bazowej (IWAD): $IWAD w $DOOM_DIR"
+  echo "{\"returnValue\":false,\"error\":\"Brak pliku gry bazowej (IWAD): $IWAD na aktywnym nosniku.\"}"
+  exit 1
+fi
+
 # Auto-migrate legacy root crispy configs if present
 if [ -f "$CONF_DIR/crispy-doom.cfg" ] && [ ! -f "$CR_CONF_DIR/crispy-doom.cfg" ]; then
   cp -n "$CONF_DIR/crispy-doom.cfg" "$CR_CONF_DIR/" 2>/dev/null
@@ -188,20 +237,37 @@ if [ -n "$CLEAN_RAM_TARGETS" ]; then
   python /media/developer/apps/usr/palm/applications/com.doom.launcher/ram_guard.py clean "$CLEAN_RAM_TARGETS" >> "$LOG_FILE" 2>&1
 fi
 
-# Helper to update key=value in an ini file safely over CIFS
+# Helper to update key=value in an ini file inside the right section (default: [GlobalSettings])
 update_ini_kv() {
   local file="$1"
   local key="$2"
   local val="$3"
+  local section="${4:-GlobalSettings}"
 
-  if [ -f "$file" ]; then
-    if grep -q "^${key}=" "$file" 2>/dev/null; then
-      sed "s|^${key}=.*|${key}=${val}|" "$file" > /tmp/doom_sed.tmp && cp /tmp/doom_sed.tmp "$file"
-    else
-      echo "${key}=${val}" >> "$file"
-    fi
-    rm -f /tmp/doom_sed.tmp
-  fi
+  [ -f "$file" ] || return 0
+  python -c "
+import sys
+p, k, v, sec = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+data = open(p, 'rb').read().decode('utf-8', 'ignore').replace('\r\n', '\n').splitlines()
+# Remove existing occurrences of k so it never stays trapped under a wrong section
+cleaned = []
+for ln in data:
+    if ln.startswith(k + '='):
+        continue
+    cleaned.append(ln)
+hdr = '[' + sec + ']'
+out = []
+inserted = False
+for ln in cleaned:
+    out.append(ln)
+    if not inserted and ln.strip() == hdr:
+        out.append(k + '=' + v)
+        inserted = True
+if not inserted:
+    out.append(hdr)
+    out.append(k + '=' + v)
+open(p, 'wb').write(('\n'.join(out) + '\n').encode('utf-8'))
+" "$file" "$key" "$val" "$section" 2>/dev/null
 }
 
 # Helper to update key <whitespace> value in crispy cfg file safely over CIFS
@@ -224,7 +290,20 @@ update_cfg_kv() {
 resolve_doom_path() {
   case "$1" in
     /*) echo "$1" ;;
-    *) echo "$DOOM_DIR/$1" ;;
+    *)
+      if [ -e "$DOOM_DIR/$1" ]; then
+        echo "$DOOM_DIR/$1"
+      else
+        local base_n="$(basename "$1")"
+        for sub in sound-packs mods megawads soundfonts music-packs iwads; do
+          if [ -e "$DOOM_DIR/$sub/$base_n" ]; then
+            echo "$DOOM_DIR/$sub/$base_n"
+            return 0
+          fi
+        done
+        echo "$DOOM_DIR/$1"
+      fi
+      ;;
   esac
 }
 
@@ -252,25 +331,64 @@ quote_path_for_file_arg() {
 }
 
 if [ "$ENGINE" = "crispy" ]; then
-  # 1. Write iwad.txt
-  log "Konfiguracja Crispy Doom: iwad=$IWAD"
-  echo "$IWAD" > "$CR_CONF_DIR/iwad.txt"
+  # 1. Write iwad.txt (full path ensures engine finds built-in or external wads)
+  log "Konfiguracja Crispy Doom: iwad=$IWAD ($REAL_IWAD)"
+  echo "$REAL_IWAD" > "$CR_CONF_DIR/iwad.txt"
 
   # 2. Write extra.txt (Perkristian HQ SFX przed megawadami, zeby nie nadpisywal wlasnych dzwiekow moda)
   EXTRA_TXT="$CR_CONF_DIR/extra.txt"
   echo "# Generated by DOOM Launcher" > "$EXTRA_TXT"
 
   if [ "$SFX" = "pk_hq" ]; then
-    echo "$DOOM_DIR/mods/pk_doom_sfx_20120224.wad" >> "$EXTRA_TXT"
+    PK_PATH=$(resolve_doom_path "pk_doom_sfx_20120224.wad"); [ -f "$PK_PATH" ] && echo "$PK_PATH" >> "$EXTRA_TXT"
     log "  Dodano Perkristian HQ SFX do extra.txt"
+  elif [ -n "$SFX" ] && [ "$SFX" != "classic" ]; then
+    SFX_REL="${SFX#sfxpack:}"
+    SFX_FULL=$(resolve_doom_path "$SFX_REL")
+    case "$SFX_FULL" in
+      *.wad|*.WAD)
+        if [ -f "$SFX_FULL" ]; then
+          echo "$(quote_path_for_file_arg "$SFX_FULL")" >> "$EXTRA_TXT"
+          log "  Dodano pakiet SFX WAD do extra.txt (Crispy): $SFX_FULL"
+        fi
+        ;;
+      *)
+        log "  Pominieto pakiet SFX '$SFX_FULL' w Crispy (wymagany format .wad)"
+        ;;
+    esac
   fi
 
   append_megawads_to_file "$EXTRA_TXT"
 
+  # 2b. Dodatkowe mody .wad dla Crispy z listy MODS
+  old_ifs="$IFS"
+  IFS=";, "
+  for m in $MODS; do
+    m=$(echo "$m" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    case "$m" in
+      brutal|voxel|smooth|dhtp|"") ;;
+      *)
+        case "$m" in
+          *.wad|*.WAD)
+            full_mod=$(resolve_doom_path "$m")
+            if [ -f "$full_mod" ]; then
+              echo "$(quote_path_for_file_arg "$full_mod")" >> "$EXTRA_TXT"
+              log "  Dodano wlasny mod WAD do extra.txt (Crispy): $full_mod"
+            fi
+            ;;
+        esac
+        ;;
+    esac
+  done
+  IFS="$old_ifs"
+
   # 3. Update default.cfg + crispy-doom.cfg
   CR_CFG="$CR_CONF_DIR/crispy-doom.cfg"
   CR_DEF_CFG="$CR_CONF_DIR/default.cfg"
-  CR_TIMIDITY_CFG="$DOOM_DIR/music-packs/timidity/freepats-tv.cfg"
+  CR_TIMIDITY_CFG=""
+  for tm_cand in     "$DOOM_DIR/sound-packs/timidity/freepats-tv.cfg"     "$DOOM_DIR/sound-packs/timidity/freepats.cfg"     "$DOOM_DIR/music-packs/timidity/freepats-tv.cfg"     "$DOOM_DIR/music-packs/timidity/freepats.cfg"; do
+    if [ -f "$tm_cand" ]; then CR_TIMIDITY_CFG="$tm_cand"; break; fi
+  done
 
   if [ -f "$CR_DEF_CFG" ]; then
     cp "$CR_DEF_CFG" "${CR_DEF_CFG}.bak" 2>/dev/null
@@ -284,6 +402,29 @@ if [ "$ENGINE" = "crispy" ]; then
     update_cfg_kv "$CR_CFG" "crispy_coloredhud" "$CR_HUD"
     update_cfg_kv "$CR_CFG" "crispy_soundfull" "$CR_FULLSND"
     update_cfg_kv "$CR_CFG" "crispy_widescreen" "$CR_WIDE"
+    if grep -q "^joystick_index[[:space:]]*-1" "$CR_CFG" 2>/dev/null; then update_cfg_kv "$CR_CFG" "joystick_index" "0"; fi
+    if grep -q '^joystick_guid[[:space:]]*""' "$CR_CFG" 2>/dev/null || ! grep -q '^joystick_guid[[:space:]]' "$CR_CFG" 2>/dev/null; then
+      AUTO_GUID=$(python -c '
+import re, struct
+try:
+    txt = open("/proc/bus/input/devices").read()
+    for blk in txt.split("\n\n"):
+        if re.search(r"xbox|playstation|dualsense|dualshock|gamepad|controller|8bitdo", blk, re.I):
+            m = re.search(r"Bus=([0-9a-fA-F]+)\s+Vendor=([0-9a-fA-F]+)\s+Product=([0-9a-fA-F]+)\s+Version=([0-9a-fA-F]+)", blk)
+            if m:
+                bus, ven, prod, ver = [int(x, 16) for x in m.groups()]
+                print("".join("%02x" % ord(b) for b in struct.pack("<HHHHHHHH", bus, 0, ven, 0, prod, 0, ver, 0)))
+                break
+except Exception:
+    pass
+' 2>/dev/null)
+      if [ -n "$AUTO_GUID" ]; then
+        update_cfg_kv "$CR_CFG" "joystick_guid" "\"$AUTO_GUID\""
+        update_cfg_kv "$CR_CFG" "use_gamepad" "1"
+        update_cfg_kv "$CR_CFG" "use_analog" "1"
+        log "  Wykryto pad (dynamiczny GUID): $AUTO_GUID"
+      fi
+    fi
 
     # Autoload directory (BUG: NAS cfg had a broken path without the slash:
     # .../com.crispy.doomautoload). Point it at the app's own autoload dir.
@@ -296,9 +437,27 @@ if [ "$ENGINE" = "crispy" ]; then
       rm -f /tmp/doom_sed.tmp
     fi
 
-    # Music source: sc55 (OGG pack) / opl (FM) / default (megawad/TC built-in).
+    # Music source: sc55 (OGG pack) / opl (FM) / default (megawad/TC built-in) / dynamic pack.
     # snd_musicdevice lives in default.cfg: 3 = Sound Blaster (OPL3 FM), 8 = General MIDI (SDL_mixer).
     case "$MUSIC" in
+      musicpack:*)
+        MP_REL="${MUSIC#musicpack:}"
+        MP_FULL=$(resolve_doom_path "$MP_REL")
+        if [ -d "$MP_FULL" ]; then
+          update_cfg_kv "$CR_CFG" "music_pack_path" "\"$MP_FULL\""
+          update_cfg_kv "$CR_DEF_CFG" "snd_musicdevice" "8"
+          log "  Muzyka: Pakiet OGG '$MP_FULL' (Crispy)"
+        elif [ -f "$MP_FULL" ]; then
+          case "$MP_FULL" in
+            *.wad|*.WAD)
+              echo "$(quote_path_for_file_arg "$MP_FULL")" >> "$EXTRA_TXT"
+              update_cfg_kv "$CR_CFG" "music_pack_path" "\"\""
+              update_cfg_kv "$CR_DEF_CFG" "snd_musicdevice" "8"
+              log "  Muzyka: WAD soundtrack '$MP_FULL' w extra.txt (Crispy)"
+              ;;
+          esac
+        fi
+        ;;
       sc55)
         update_cfg_kv "$CR_CFG" "music_pack_path" "\"$DOOM_DIR/music-packs\""
         update_cfg_kv "$CR_CFG" "timidity_cfg_path" "\"$CR_TIMIDITY_CFG\""
@@ -329,8 +488,8 @@ if [ "$ENGINE" = "crispy" ]; then
 
 else
   # Engine: LZDoom
-  log "Konfiguracja LZDoom: iwad=$IWAD"
-  echo "$IWAD" > "$LZ_CONF_DIR/iwad.txt"
+  log "Konfiguracja LZDoom: iwad=$IWAD ($REAL_IWAD)"
+  echo "$REAL_IWAD" > "$LZ_CONF_DIR/iwad.txt"
 
   # Wykryj Total Conversion (Castlevania, Ashes, Pirate Doom)
   IS_TC=0
@@ -353,8 +512,15 @@ else
   else
     # 2a. Globalne audio podstawowe (musi byc przed megawadami)
     if [ "$SFX" = "pk_hq" ]; then
-      echo "$DOOM_DIR/mods/pk_doom_sfx_20120224.wad" >> "$MODS_TXT"
+      PK_PATH=$(resolve_doom_path "pk_doom_sfx_20120224.wad"); [ -f "$PK_PATH" ] && echo "$PK_PATH" >> "$MODS_TXT"
       log "  Dodano Perkristian HQ SFX do mods.txt"
+    elif [ -n "$SFX" ] && [ "$SFX" != "classic" ]; then
+      SFX_REL="${SFX#sfxpack:}"
+      SFX_FULL=$(resolve_doom_path "$SFX_REL")
+      if [ -f "$SFX_FULL" ]; then
+        echo "$(quote_path_for_file_arg "$SFX_FULL")" >> "$MODS_TXT"
+        log "  Dodano pakiet SFX do mods.txt (LZDoom): $SFX_FULL"
+      fi
     fi
 
     # 2b. Megawad / PWAD
@@ -393,6 +559,24 @@ else
         log "  Dodano DHTP HD Textures"
         ;;
     esac
+
+    # 2d. Dodatkowe mody uzytkownika z listy MODS (rozdzielone przecinkami lub srednikami)
+    old_ifs="$IFS"
+    IFS=";, "
+    for m in $MODS; do
+      m=$(echo "$m" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+      case "$m" in
+        brutal|voxel|smooth|dhtp|"") ;;
+        *)
+          full_mod=$(resolve_doom_path "$m")
+          if [ -f "$full_mod" ]; then
+            echo "$(quote_path_for_file_arg "$full_mod")" >> "$MODS_TXT"
+            log "  Dodano wlasny mod do mods.txt: $full_mod"
+          fi
+          ;;
+      esac
+    done
+    IFS="$old_ifs"
   fi
 
   # ---- LZDoom: tryb muzyki (sc55/opl/default) ----
@@ -405,7 +589,26 @@ else
     LZ_MUSIC_DEVICE="-5"
     log "  Muzyka: domyslna sciezka dzwiekowa Total Conversion (FluidSynth -5, bez SC-55)"
   else
+    LZ_FLUID_PATCHSET="lzdoom"
     case "$MUSIC" in
+      soundfont:*)
+        SF2_REL="${MUSIC#soundfont:}"
+        SF2_FULL=$(resolve_doom_path "$SF2_REL")
+        if [ -f "$SF2_FULL" ]; then
+          LZ_MUSIC_DEVICE="-5"
+          LZ_FLUID_PATCHSET="$SF2_FULL"
+          log "  Muzyka: SoundFont SF2 '$SF2_FULL' (FluidSynth -5)"
+        fi
+        ;;
+      musicpack:*)
+        MP_REL="${MUSIC#musicpack:}"
+        MP_FULL=$(resolve_doom_path "$MP_REL")
+        if [ -f "$MP_FULL" ] || [ -d "$MP_FULL" ]; then
+          echo "$(quote_path_for_file_arg "$MP_FULL")" >> "$MODS_TXT"
+          LZ_MUSIC_DEVICE="-5"
+          log "  Muzyka: Pakiet soundtracku '$MP_FULL' (dodano do mods.txt)"
+        fi
+        ;;
       sc55)
         # Wybor paka na podstawie IWAD-a (DOOM.WAD -> doom1; reszta -> doom2)
         case "$IWAD" in
@@ -452,8 +655,20 @@ else
         log "  Muzyka: OPL3 FM (snd_mididevice=-3, bez paka OGG)"
         ;;
       default|custom)
-        LZ_MUSIC_DEVICE="-5"
-        log "  Muzyka: domyslna gry/moda (FluidSynth -5, bez paka OGG)"
+        # Dynamic fallback: never pass invalid "lzdoom" string to FluidSynth!
+        AUTO_SF2=""
+        for sf_cand in           "/media/developer/apps/usr/palm/applications/com.lzdoom/lzdoom.sf2"           "/media/developer/apps/usr/palm/applications/com.lzdoom/soundfonts/lzdoom.sf2"           "$DOOM_DIR/soundfonts/SC-55.sf2"           "$DOOM_DIR/soundfonts/GeneralUser-GS.sf2"           "$DOOM_DIR/soundfonts/FluidR3_GM.sf2"           "$DOOM_DIR/soundfonts/crispy.sf2"           "$DOOM_DIR"/soundfonts/*.sf2; do
+          if [ -f "$sf_cand" ]; then AUTO_SF2="$sf_cand"; break; fi
+        done
+        if [ -n "$AUTO_SF2" ]; then
+          LZ_MUSIC_DEVICE="-5"
+          LZ_FLUID_PATCHSET="$AUTO_SF2"
+          log "  Muzyka: domyslna gry/moda (FluidSynth -5 + '$AUTO_SF2')"
+        else
+          LZ_MUSIC_DEVICE="-3"
+          LZ_FLUID_PATCHSET=""
+          log "  Muzyka: domyslna gry/moda (brak SF2 -> fallback OPL3 FM -3)"
+        fi
         ;;
       *)
         LZ_MUSIC_DEVICE="-5"
@@ -513,8 +728,9 @@ else
     # Tryb muzyki: opl -> -3 (OPL3 FM), default/sc55 -> -5 (FluidSynth)
     # Ustawiamy ZAWSZE, aby uniknac pozostawania starej wartosci z poprzedniego uruchomienia.
     [ -n "$LZ_MUSIC_DEVICE" ] || LZ_MUSIC_DEVICE="-5"
+    [ -n "$LZ_FLUID_PATCHSET" ] || LZ_FLUID_PATCHSET="lzdoom"
     update_ini_kv "$LZ_INI" "snd_mididevice" "$LZ_MUSIC_DEVICE"
-    update_ini_kv "$LZ_INI" "fluid_patchset" "lzdoom"
+    update_ini_kv "$LZ_INI" "fluid_patchset" "$LZ_FLUID_PATCHSET"
     update_ini_kv "$LZ_INI" "mus_enabled" "true"
   fi
 
@@ -550,10 +766,36 @@ fi
 
 (
   echo $$ > /tmp/doom-return-watchdog.pid
-  sleep 4
-  while pidof lzdoom >/dev/null 2>&1 || pidof crispy-doom >/dev/null 2>&1 || pidof lzdoom-main >/dev/null 2>&1 || pidof crispy-main >/dev/null 2>&1; do
-    sleep 1
+
+  # Phase 1: Wait up to 25 seconds for the engine process to actually appear
+  FOUND_GAME=0
+  for w in $(seq 1 50); do
+    if pidof lzdoom >/dev/null 2>&1 || pidof crispy-doom >/dev/null 2>&1 || pidof lzdoom-main >/dev/null 2>&1 || pidof crispy-main >/dev/null 2>&1; then
+      FOUND_GAME=1
+      break
+    fi
+    sleep 0.5
   done
+
+  if [ "$FOUND_GAME" = "1" ]; then
+    echo "[$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)] Watchdog: Gra uruchomiona pomyslnie. Rozpoczynam nadzor procesu..." >> "$LOG_FILE" 2>/dev/null
+    WATCHDOG_TICK=0
+    while pidof lzdoom >/dev/null 2>&1 || pidof crispy-doom >/dev/null 2>&1 || pidof lzdoom-main >/dev/null 2>&1 || pidof crispy-main >/dev/null 2>&1; do
+      sleep 2
+      WATCHDOG_TICK=$((WATCHDOG_TICK + 2))
+      if [ "$WATCHDOG_TICK" -ge 10 ]; then
+        WATCHDOG_TICK=0
+        PWR=$(luna-send -n 1 -f luna://com.webos.service.tvpower/power/getPowerState '{}' 2>/dev/null)
+        if echo "$PWR" | grep -qi "Screen Saver"; then
+          luna-send -n 1 -f luna://com.webos.service.tvpower/power/turnOnScreen '{}' >/dev/null 2>&1
+        fi
+      fi
+    done
+    echo "[$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)] Watchdog: Gra zakonczona. Automatyczny powrot do DOOM Launcher (com.doom.launcher)..." >> "$LOG_FILE" 2>/dev/null
+  else
+    echo "[$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)] Watchdog: Nie wykryto procesu gry w ciagu 25s. Powrot do launchera..." >> "$LOG_FILE" 2>/dev/null
+  fi
+
   rm -f /tmp/doom-return-watchdog.pid
   sleep 1.5
 
@@ -565,7 +807,6 @@ fi
     [ -f "$LZ_CONF_DIR/lzdoom.ini" ] && cp -f "$LZ_CONF_DIR/lzdoom.ini" "$INTERNAL_CONF/lzdoom/" 2>/dev/null
   fi
 
-  echo "[$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)] Gra zakonczona. Automatyczny powrot do DOOM Launcher (com.doom.launcher)..." >> "$LOG_FILE" 2>/dev/null
   luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"com.doom.launcher"}' >> "$LOG_FILE" 2>&1
 ) >/dev/null 2>&1 &
 

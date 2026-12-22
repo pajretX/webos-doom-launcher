@@ -100,27 +100,29 @@ server.on('upgrade', function(req, socket) {
     'Sec-WebSocket-Accept: ' + accept + '\r\n\r\n'
   );
 
-  if (shutdownTimer) {
-    clearTimeout(shutdownTimer);
-    shutdownTimer = null;
-  }
-
   clients.push(socket);
   sendWsText(socket, lastPadState);
+
+  socket.on('data', function() {
+    exec('luna-send -n 1 -f luna://com.webos.service.tvpower/power/turnOnScreen "{}" 2>/dev/null');
+  });
 
   socket.on('close', function() {
     var idx = clients.indexOf(socket);
     if (idx !== -1) clients.splice(idx, 1);
-    if (clients.length === 0) {
-      shutdownTimer = setTimeout(cleanupAndExit, 4000);
-    }
   });
   socket.on('error', function() {});
 });
 
-// Safety idle exit if UI never connects
-shutdownTimer = setTimeout(function() {
-  if (clients.length === 0) cleanupAndExit();
-}, 30000);
+// Active root-level screensaver inhibitor daemon
+var exec = require('child_process').exec;
+setInterval(function() {
+  exec('luna-send -n 1 -f luna://com.webos.service.tvpower/power/getPowerState "{}" 2>/dev/null', function(err, stdout) {
+    if (stdout && (stdout.indexOf('Screen Saver') !== -1 || stdout.indexOf('screensaver') !== -1)) {
+      exec('luna-send -n 1 -f luna://com.webos.service.tvpower/power/turnOnScreen "{}" 2>/dev/null');
+    }
+  });
+}, 4000);
 
+// Bridge stays alive listening for launcher connections; stopped cleanly by launch.sh on game start
 server.listen(PORT, '127.0.0.1');

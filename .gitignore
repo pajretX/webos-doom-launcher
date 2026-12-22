@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+*.bak
+*.bak*
+*.orig
+*.log
+*.part
+smb.conf
+catalog.conf
+catalog_cache.json
+wads/
