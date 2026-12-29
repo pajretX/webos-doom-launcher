@@ -1,0 +1,82 @@
+#!/bin/sh
+# Dynamic LZDoom wrapper - bundled inside io.github.pajretx.doomlauncher/engines/lzdoom
+APP_DIR="/media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/engines/lzdoom"
+DOOM_DIR=""
+if [ -L /media/developer/doom_active ] || [ -d /media/developer/doom_active ]; then
+  REAL_DIR=$(readlink -f /media/developer/doom_active 2>/dev/null || echo /media/developer/doom_active)
+  [ -d "$REAL_DIR" ] && DOOM_DIR="$REAL_DIR"
+fi
+if [ -z "$DOOM_DIR" ]; then
+  for u in /tmp/usb/*/* /media/usb/*/* /tmp/usb/* /media/usb/*; do
+    if [ -d "$u/DOOM_LG" ]; then DOOM_DIR="$u/DOOM_LG"; break; fi
+    if [ -d "$u/doom" ]; then DOOM_DIR="$u/doom"; break; fi
+  done
+fi
+[ -n "$DOOM_DIR" ] || DOOM_DIR="/media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/wads"
+
+CONF_DIR="$DOOM_DIR/config/lzdoom"
+SAVE_DIR="$DOOM_DIR/saves/lzdoom"
+mkdir -p "$CONF_DIR" "$SAVE_DIR" /tmp/xdg 2>/dev/null
+
+INI="$CONF_DIR/lzdoom.ini"
+IWAD_TXT="$CONF_DIR/iwad.txt"
+MODS_TXT="$CONF_DIR/mods.txt"
+LAUNCHER_LOG="$CONF_DIR/lzdoom-launcher.log"
+ENGINE_LOG="$CONF_DIR/lzdoom.log"
+
+log() {
+  echo "[$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)] $*" >> "$LAUNCHER_LOG" 2>/dev/null
+}
+
+log "=== Dynamic LZDoom Launch ==="
+log "DOOM_DIR=$DOOM_DIR"
+
+export LD_LIBRARY_PATH="$APP_DIR/lib:/usr/lib:$APP_DIR"
+export HOME="$CONF_DIR"
+export XDG_RUNTIME_DIR="/tmp/xdg"
+export XDG_CACHE_HOME="/media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/internal_config/lzdoom/.cache"
+mkdir -p "$XDG_CACHE_HOME/lzdoom" 2>/dev/null
+export SDL_WEBOS_REGISTER_APP="0"
+export WAYLAND_DISPLAY="wayland-0"
+export APPID="io.github.pajretx.doomlauncher"
+export SDL_WEBOS_DISABLE_LUNA_CALLS="1"
+export SDL_WEBOS_ACCESS_POLICY_KEYS_BACK="true"
+export SDL_VIDEO_ALLOW_SCREENSAVER="0"
+
+IWAD=""
+if [ -f "$IWAD_TXT" ]; then
+  IWAD=$(grep -v '^[[:space:]]*#' "$IWAD_TXT" | grep -v '^[[:space:]]*$' | head -n 1)
+fi
+if [ -n "$IWAD" ] && [ ! -f "$IWAD" ]; then
+  for cand in "$DOOM_DIR/$IWAD" "$DOOM_DIR/iwads/$IWAD" "/media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/wads/$IWAD"; do
+    if [ -f "$cand" ]; then IWAD="$cand"; break; fi
+  done
+fi
+log "IWAD=$IWAD"
+
+set -- -config "$INI" -savedir "$SAVE_DIR"
+[ -n "$IWAD" ] && set -- "$@" -iwad "$IWAD"
+
+if [ -f "$MODS_TXT" ]; then
+  FIRST_FILE=1
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=$(echo "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^"//;s/"$//')
+    case "$line" in
+      ''|'#'*) continue ;;
+    esac
+    if [ -e "$line" ]; then
+      if [ "$FIRST_FILE" -eq 1 ]; then
+        set -- "$@" -file "$line"
+        FIRST_FILE=0
+      else
+        set -- "$@" "$line"
+      fi
+      log "MOD/AUDIO=$line"
+    else
+      log "WARN missing file: $line"
+    fi
+  done < "$MODS_TXT"
+fi
+
+log "EXEC: $APP_DIR/lzdoom $*"
+exec "$APP_DIR/lzdoom" "$@" >> "$ENGINE_LOG" 2>&1

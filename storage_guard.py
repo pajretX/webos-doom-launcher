@@ -14,8 +14,9 @@ import struct
 import zipfile
 import re
 import socket
+import base64
 
-APP_DIR = "/media/developer/apps/usr/palm/applications/com.doom.launcher"
+APP_DIR = "/media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher"
 if not os.path.isdir(APP_DIR):
     _local_dir = os.path.dirname(os.path.abspath(__file__))
     if os.path.isdir(os.path.join(_local_dir, "wads")):
@@ -23,7 +24,7 @@ if not os.path.isdir(APP_DIR):
 SMB_MNT = "/media/developer/doom_smb"
 ACTIVE_SYMLINK = "/media/developer/doom_active"
 CONF_FILE = os.path.join(APP_DIR, "smb.conf")
-JAILS = ["com.crispy.doom", "com.lzdoom", "com.doom.launcher"]
+JAILS = []
 INIT_D_DIR = "/var/lib/webosbrew/init.d"
 AUTO_SCRIPT = os.path.join(INIT_D_DIR, "95-doom-smb")
 DEFAULT_CATALOG_URL = "https://projects.krawczyk.ninja/doom/catalog.json"
@@ -31,6 +32,24 @@ CATALOG_URL = DEFAULT_CATALOG_URL
 CATALOG_CACHE = os.path.join(APP_DIR, "catalog_cache.json")
 CATALOG_CONF = os.path.join(APP_DIR, "catalog.conf")
 CATALOG_FILE = os.path.join(APP_DIR, "catalog.json")
+
+def _is_within_dir(base_dir, target_path):
+    try:
+        base_real = os.path.realpath(base_dir)
+        target_real = os.path.realpath(target_path)
+        return target_real == base_real or target_real.startswith(base_real + os.sep)
+    except Exception:
+        return False
+
+def _write_smb_conf(cfg):
+    with open(CONF_FILE, "w") as f:
+        json.dump(cfg, f, indent=2)
+        try: os.chmod(CONF_FILE, 0o600)
+        except Exception: pass
+    try:
+        os.chmod(CONF_FILE, 0o600)
+    except Exception:
+        pass
 
 def load_catalog_data():
     for p in [CATALOG_CACHE, CATALOG_FILE]:
@@ -68,297 +87,65 @@ def build_catalog_lookup():
     return lookup
 
 def is_automount_enabled():
-    return os.path.isfile(AUTO_SCRIPT) and os.access(AUTO_SCRIPT, os.X_OK)
+    return os.path.islink(AUTO_SCRIPT) and os.path.exists(AUTO_SCRIPT)
 
-def set_automount(enable, host=None, share=None, user=None, password=None, subdir="doom"):
+def set_automount(enable, host=None, share=None, user=None, password=None, subdir="DOOM_LG"):
     host = (host or "").strip()
     share = (share or "").strip().lstrip("/\\")
     user = (user or "").strip()
     password = (password or "").strip()
     subdir = (subdir or "").strip().strip("/\\")
 
-    # If missing parameters, read from CONF_FILE
-    if (not host or not share) and os.path.isfile(CONF_FILE):
+    # Read existing smb.conf if present
+    cfg = {}
+    if os.path.isfile(CONF_FILE):
         try:
             with open(CONF_FILE, "r") as f:
-                saved = json.load(f)
-                host = host or saved.get("host", "")
-                share = share or saved.get("share", "")
-                user = user or saved.get("user", "")
-                password = password or saved.get("password", "")
-                subdir = subdir or saved.get("subdir", "doom")
+                cfg = json.load(f)
         except Exception:
-            pass
+            cfg = {}
+
+    host = host or cfg.get("host", "")
+    share = share or cfg.get("share", "")
+    user = user or cfg.get("user", "")
+    password = password or cfg.get("password", "")
+    subdir = subdir or cfg.get("subdir", "DOOM_LG")
 
     if enable:
         if not host or not share:
-            return {"returnValue": False, "error": "Brak adresu IP lub nazwy udzialu do utworzenia autostartu."}
-
-        script_content = """#!/bin/sh
-# webOS Doom SMB Autostart Mount Script
-# Generated automatically by webOS Doom Launcher
-SERVER_IP="%s"
-SHARE_NAME="%s"
-MOUNT_POINT="%s"
-ACTIVE_LINK="%s"
-SUBDIR="%s"
-SMB_USER="%s"
-SMB_PASS="%s"
-APPS="com.doom.launcher com.crispy.doom com.lzdoom"
-
-(
-    mkdir -p "$MOUNT_POINT"
-    # Wait up to 60s for network stack to become ready
-    for attempt in $(seq 1 30); do
-        if ping -c 1 -W 2 "$SERVER_IP" >/dev/null 2>&1; then
-            break
-        fi
-        sleep 2
-    done
-
-    # Mount CIFS share
-    OPTS="iocharset=utf8,noperm,uid=5433,gid=5000,file_mode=0777,dir_mode=0777"
-    if [ -n "$SMB_USER" ]; then
-        OPTS="$OPTS,username=$SMB_USER"
-    else
-        OPTS="$OPTS,guest"
-    fi
-    if [ -n "$SMB_PASS" ]; then
-        OPTS="$OPTS,password=$SMB_PASS"
-    fi
-
-    if ! grep -qs " $MOUNT_POINT " /proc/mounts; then
-        mount -t cifs -o "$OPTS" "//$SERVER_IP/$SHARE_NAME" "$MOUNT_POINT" >/dev/null 2>&1
-    fi
-
-    if grep -qs " $MOUNT_POINT " /proc/mounts; then
-        # Setup active directory link
-        TARGET="$MOUNT_POINT"
-        if [ -n "$SUBDIR" ] && [ -d "$MOUNT_POINT/$SUBDIR" ]; then
-            TARGET="$MOUNT_POINT/$SUBDIR"
-        fi
-        ln -sfn "$TARGET" "$ACTIVE_LINK"
-
-        # Jail bind-mounts for native apps
-        for app in $APPS; do
-            jail_smb="/var/palm/jail/$app$MOUNT_POINT"
-            if [ -d "/var/palm/jail/$app" ]; then
-                mkdir -p "$jail_smb"
-                if ! grep -qs " $jail_smb " /proc/mounts; then
-                    mount --bind "$MOUNT_POINT" "$jail_smb" >/dev/null 2>&1
-                fi
-            fi
-            jail_act="/var/palm/jail/$app$ACTIVE_LINK"
-            if [ -d "/var/palm/jail/$app" ]; then
-                ln -sfn "$TARGET" "$jail_act"
-            fi
-        done
-    fi
-) >/dev/null 2>&1 &
-
-exit 0
-""" % (host, share, SMB_MNT, ACTIVE_SYMLINK, subdir, user, password)
-
+            return {"returnValue": False, "error": "Missing SMB host or share name for automount."}
+        cfg["host"] = host
+        cfg["share"] = share
+        cfg["user"] = user
+        cfg["password"] = password
+        cfg["subdir"] = subdir
+        cfg["automount"] = True
         try:
+            _write_smb_conf(cfg)
+            target_script = os.path.join(APP_DIR, "smb-automount.sh")
+            if os.path.isfile(target_script):
+                try:
+                    os.chmod(target_script, 0o755)
+                except Exception:
+                    pass
             if not os.path.isdir(INIT_D_DIR):
                 os.makedirs(INIT_D_DIR)
-            with open(AUTO_SCRIPT, "w") as f:
-                f.write(script_content)
-            os.chmod(AUTO_SCRIPT, 0o755)
-
-            # Update smb.conf flag
-            if os.path.isfile(CONF_FILE):
-                try:
-                    with open(CONF_FILE, "r") as f:
-                        cfg = json.load(f)
-                    cfg["automount"] = True
-                    with open(CONF_FILE, "w") as f:
-                        json.dump(cfg, f, indent=2)
-                except Exception:
-                    pass
-
-            return {"returnValue": True, "automount": True, "path": AUTO_SCRIPT}
+            if os.path.islink(AUTO_SCRIPT) or os.path.exists(AUTO_SCRIPT):
+                os.unlink(AUTO_SCRIPT)
+            os.symlink(target_script, AUTO_SCRIPT)
+            return {"returnValue": True, "automount": True, "path": AUTO_SCRIPT, "target": target_script}
         except Exception as e:
-            return {"returnValue": False, "error": "Nie udalo sie zapisac %s: %s" % (AUTO_SCRIPT, str(e))}
+            return {"returnValue": False, "error": "Failed to enable automount symlink: %s" % str(e)}
     else:
         try:
-            if os.path.isfile(AUTO_SCRIPT):
-                os.remove(AUTO_SCRIPT)
-
-            # Update smb.conf flag
+            if os.path.islink(AUTO_SCRIPT) or os.path.exists(AUTO_SCRIPT):
+                os.unlink(AUTO_SCRIPT)
+            cfg["automount"] = False
             if os.path.isfile(CONF_FILE):
-                try:
-                    with open(CONF_FILE, "r") as f:
-                        cfg = json.load(f)
-                    cfg["automount"] = False
-                    with open(CONF_FILE, "w") as f:
-                        json.dump(cfg, f, indent=2)
-                except Exception:
-                    pass
-
+                _write_smb_conf(cfg)
             return {"returnValue": True, "automount": False}
         except Exception as e:
-            return {"returnValue": False, "error": "Nie udalo sie usunac %s: %s" % (AUTO_SCRIPT, str(e))}
-
-README_ROOT_PL = """================================================================================
-                    DOOM DLA LG webOS SMART TV - PRZEWODNIK
-================================================================================
-
-Witaj! Ten katalog (DOOM_LG) to Twoja glowna przestrzen na pliki gier Doom.
-Mozesz go trzymac na pendrive USB lub na domowym dysku sieciowym (SMB / NAS).
-
-1. GDZIE WRZUCAC GLOWNE GRY (PLIKI IWAD):
-   Umiesc pliki gier bezposrednio w tym folderze (obok tego pliku):
-   - DOOM.WAD        -> The Ultimate Doom (4 epizody)
-   - DOOM1.WAD       -> Doom Shareware (Epizod 1: Knee-Deep in the Dead)
-   - DOOM2.WAD       -> Doom II: Hell on Earth (32 poziomy)
-   - PLUTONIA.WAD    -> Final Doom: The Plutonia Experiment
-   - TNT.WAD         -> Final Doom: TNT: Evilution
-   - freedoom1.wad   -> Darmowy Freedoom Phase 1
-   - freedoom2.wad   -> Darmowy Freedoom Phase 2
-
-2. GDZIE WRZUCAC MEGAWADY I DODATKI (PLIKI PWAD):
-   Pliki dodatkowych poziomow i megawadow rowniez umieszczaj w tym katalogu:
-   - SIGIL.WAD, SIGIL_II.WAD (dodatki Johna Romero)
-   - NERVE.WAD (No Rest for the Living)
-   - MASTERLEVELS.WAD (Master Levels for Doom II)
-   - Eviternity.wad, Sunlust.wad, Scythe2.wad, AncientAliens.wad itd.
-
-3. PODKATALOGI W TYM FOLDERZE:
-   - mods/   -> Modyfikacje graficzne i rozgrywki (Brutal Doom, Voxel Doom, DHTP)
-   - config/ -> Pliki konfiguracyjne silnikow (ustawienia, sterowanie padem)
-   - saves/  -> Zapisy Twojego stanu gry (savegames)
-
-4. WSKAZOWKI:
-   - Nazwy plikow moga byc pisane wielkimi lub malymi literami (np. DOOM2.WAD lub doom2.wad).
-   - Launcher na telewizorze automatycznie wykrywa wszystkie pliki.
-   - Zyczymy udanej rzezi demonow na Twoim telewizorze LG webOS!
-================================================================================
-"""
-
-README_ROOT_EN = """================================================================================
-                     DOOM FOR LG webOS SMART TV - USER GUIDE
-================================================================================
-
-Welcome! This directory (DOOM_LG) is your main storage space for Doom games.
-You can keep it on a USB flash drive or a home network share (SMB / NAS).
-
-1. WHERE TO PLACE MAIN GAME FILES (IWADs):
-   Place your official or free IWAD files directly in this folder:
-   - DOOM.WAD        -> The Ultimate Doom (4 episodes)
-   - DOOM1.WAD       -> Doom Shareware (Episode 1: Knee-Deep in the Dead)
-   - DOOM2.WAD       -> Doom II: Hell on Earth (32 levels)
-   - PLUTONIA.WAD    -> Final Doom: The Plutonia Experiment
-   - TNT.WAD         -> Final Doom: TNT: Evilution
-   - freedoom1.wad   -> Free Freedoom Phase 1
-   - freedoom2.wad   -> Free Freedoom Phase 2
-
-2. WHERE TO PLACE CUSTOM MAPS & MEGAWADS (PWADs):
-   Place custom episode and campaign files directly in this folder:
-   - SIGIL.WAD, SIGIL_II.WAD (John Romero episodes)
-   - NERVE.WAD (No Rest for the Living)
-   - MASTERLEVELS.WAD (Master Levels for Doom II)
-   - Eviternity.wad, Sunlust.wad, Scythe2.wad, AncientAliens.wad, etc.
-
-3. SUBFOLDERS:
-   - mods/   -> Gameplay and graphic mods (PK3, WAD like Brutal Doom, Voxel Doom)
-   - config/ -> Engine configuration files (control bindings, video settings)
-   - saves/  -> Your in-game save files
-
-4. TIPS:
-   - File names are case-insensitive (e.g. DOOM2.WAD or doom2.wad).
-   - The TV launcher will automatically scan and detect all files.
-   - Have fun slaying demons on your LG webOS TV!
-================================================================================
-"""
-
-README_MODS_PL = """================================================================================
-                     KATALOG MODYFIKACJI (DOOM_LG/mods)
-================================================================================
-
-Tutaj umieszczaj mody graficzne, dzwiekowe oraz pakiety rozgrywki (PK3 i WAD).
-
-1. OBSLUGIWANE MODY W SILNIKU LZDOOM:
-   Silnik LZDoom (GLES 2.0) na telewizorze obsluguje zaawansowane mody w formacie .pk3:
-   - brutalv21.pk3             -> Brutal Doom v21 (ulepszona walka, nowe animacje)
-   - chex_brutalv21.pk3        -> Chex Quest Brutal Edition
-   - dhtp.pk3                  -> Doom High Resolution Texture Pack (tekstury HD)
-   - doom_voxel.pk3            -> Voxel Doom (trojwymiarowe woksele wrogow i broni)
-   - smoothdoom.pk3            -> Smooth Doom (plynniejsze animacje broni i demonow)
-   - pk_doom_sfx_20120224.wad  -> Dzwieki wysokiej jakosci Perkristian HQ SFX
-
-2. PAKIETY TOTAL CONVERSION:
-   - pirate.pk3                -> Pirate Doom
-   - Castlevania.pk3           -> Castlevania: Simon's Destiny
-   - ashes2063.pk3             -> Ashes 2063: Enriched Edition
-
-3. MODY DLA CRISPY DOOM:
-   - Silnik Crispy Doom obsluguje wylacznie mody w formacie .wad (nie obsluguje .pk3).
-   - Perkristian HQ SFX (WAD) dziala swietnie w obu silnikach!
-
-W launcherze TV w zakladce GRAJ mozesz jednym kliknieciem aktywowac wykryte mody.
-================================================================================
-"""
-
-README_MODS_EN = """================================================================================
-                       MODS DIRECTORY (DOOM_LG/mods)
-================================================================================
-
-Place your gameplay, visual and audio modification files (PK3 and WAD) here.
-
-1. SUPPORTED MODS IN LZDOOM:
-   The LZDoom engine (GLES 2.0) supports modern .pk3 modifications:
-   - brutalv21.pk3             -> Brutal Doom v21 (enhanced combat, gore, animations)
-   - chex_brutalv21.pk3        -> Chex Quest Brutal Edition
-   - dhtp.pk3                  -> Doom High Resolution Texture Pack (HD textures)
-   - doom_voxel.pk3            -> Voxel Doom (3D voxels for monsters, weapons, items)
-   - smoothdoom.pk3            -> Smooth Doom (high-framerate sprite animations)
-   - pk_doom_sfx_20120224.wad  -> Perkristian High Quality Sound Effects
-
-2. TOTAL CONVERSIONS:
-   - pirate.pk3                -> Pirate Doom
-   - Castlevania.pk3           -> Castlevania: Simon's Destiny
-   - ashes2063.pk3             -> Ashes 2063: Enriched Edition
-
-3. CRISPY DOOM COMPATIBILITY:
-   - Crispy Doom only supports classic .wad mods (does not support .pk3 archives).
-   - Perkristian HQ SFX (WAD) works seamlessly with both Crispy Doom and LZDoom.
-
-Toggle mods on or off directly on the TV launcher PLAY screen.
-================================================================================
-"""
-
-README_CONFIG = """================================================================================
-                     KONFIGURACJA / CONFIGURATION
-================================================================================
-PL: W tym folderze launcher oraz silniki zapisuja pliki ustawien:
-    - config/crispy/ (default.cfg & crispy-doom.cfg - sterowanie, grafika Crispy Doom)
-    - config/lzdoom/ (lzdoom.ini - wyswietlanie, shadery, audio, pad dla LZDoom)
-
-EN: This folder stores engine configuration and state files:
-    - config/crispy/ (default.cfg & crispy-doom.cfg - Crispy Doom controls, display)
-    - config/lzdoom/ (lzdoom.ini - LZDoom graphics, audio, gamepad mappings)
-================================================================================
-"""
-
-README_SAVES = """================================================================================
-                     ZAPISY GRY / SAVEGAMES
-================================================================================
-PL: W tym folderze przechowywane sa Twoje stany zapisu gry:
-    - saves/crispy/ (zapisy Crispy Doom)
-    - saves/lzdoom/ (zapisy LZDoom)
-
-    Dzieki temu, ze znajduja sie na USB lub udziale sieciowym SMB, Twoje postepy
-    w grze sa bezpieczne i nigdy nie zostana utracone przy aktualizacji aplikacji.
-
-EN: Your game save files are stored here:
-    - saves/crispy/ (Crispy Doom saves)
-    - saves/lzdoom/ (LZDoom saves)
-
-    Because they reside on your USB or SMB share, your progress is always safe
-    and will never be lost when reinstalling or updating the app.
-================================================================================
-"""
+            return {"returnValue": False, "error": "Failed to disable automount: %s" % str(e)}
 
 def migrate_saves_if_needed(target):
     """
@@ -1337,6 +1124,14 @@ def detect_usb():
                             has_doom = True
 
                         wads = scan_wads(doom_lg) if has_doom else []
+                        free_bytes = 0
+                        total_bytes = 0
+                        try:
+                            stv = os.statvfs(mnt_pt)
+                            free_bytes = int(stv.f_bavail * stv.f_frsize)
+                            total_bytes = int(stv.f_blocks * stv.f_frsize)
+                        except Exception:
+                            pass
                         results.append({
                             "path": mnt_pt,
                             "dev_node": dev_node,
@@ -1349,7 +1144,9 @@ def detect_usb():
                             "is_readonly": not is_writable,
                             "fs_type": fs_type,
                             "wad_count": len(wads),
-                            "wads": wads[:10]
+                            "wads": wads[:10],
+                            "free_bytes": free_bytes,
+                            "total_bytes": total_bytes
                         })
         except Exception:
             pass
@@ -1427,7 +1224,7 @@ def get_storage_status():
                 active_mode = "usb"
                 break
         if not active_dir and smb_mounted:
-            active_dir = os.path.join(smb_path, "doom") if os.path.isdir(os.path.join(smb_path, "doom")) else smb_path
+            active_dir = os.path.join(smb_path, "DOOM_LG") if os.path.isdir(os.path.join(smb_path, "DOOM_LG")) else smb_path
             active_mode = "smb"
 
         # Out-of-the-box fallback: internal built-in storage
@@ -1465,11 +1262,21 @@ def get_storage_status():
         "categories": categories
     }
 
-def mount_smb(host=None, share=None, user=None, password=None, subdir="doom", automount=None):
+def mount_smb(host=None, share=None, user=None, password=None, subdir="DOOM_LG", automount=None):
     host = (host or "").strip()
     share = (share or "").strip().lstrip("/\\")
     user = (user or "").strip()
     password = (password or "").strip()
+    if not password and os.path.isfile(CONF_FILE):
+        try:
+            with open(CONF_FILE, "r") as _f:
+                saved_cfg_m = json.load(_f)
+            if saved_cfg_m.get("host") == host and saved_cfg_m.get("share") == share:
+                if not user:
+                    user = (saved_cfg_m.get("user") or "").strip()
+                password = (saved_cfg_m.get("password") or "").strip()
+        except Exception:
+            pass
     subdir = (subdir or "").strip().strip("/\\")
 
     if not host or not share:
@@ -1595,6 +1402,8 @@ def mount_smb(host=None, share=None, user=None, password=None, subdir="doom", au
         }
         with open(CONF_FILE, "w") as f:
             json.dump(cfg, f, indent=2)
+            try: os.chmod(CONF_FILE, 0o600)
+            except Exception: pass
     except Exception:
         pass
 
@@ -1733,7 +1542,7 @@ def set_catalog_url(url):
 
 def fetch_catalog(custom_url=None):
     target_url = (custom_url or "").strip() or get_catalog_url()
-    cmd = ["curl", "-s", "-k", "-m", "8", target_url]
+    cmd = ["curl", "-s", "-m", "8", target_url]
     devnull = open(os.devnull, "wb")
     try:
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -1907,7 +1716,11 @@ def download_package(url, target_subpath, is_zip=False, pkg_id="", total_bytes=0
                 else:
                     clean_subpath = "megawads/" + os.path.basename(clean_subpath)
 
+    if ".." in clean_subpath.replace("\\", "/").split("/"):
+        return {"returnValue": False, "error": "Invalid target path (path traversal rejected)."}
     full_dest = os.path.join(active_dir, clean_subpath)
+    if not _is_within_dir(active_dir, full_dest):
+        return {"returnValue": False, "error": "Target path escapes active storage directory."}
     dest_dir = os.path.dirname(full_dest)
     if dest_dir and not os.path.isdir(dest_dir):
         try:
@@ -1935,7 +1748,7 @@ def download_package(url, target_subpath, is_zip=False, pkg_id="", total_bytes=0
     _write_dl_progress(safe_id, pkg_id or os.path.basename(clean_subpath), 0, hint_total, "downloading")
 
     curl_cmd = [
-        "curl", "-L", "-k", "--fail", "--retry", "2",
+        "curl", "-L", "--fail", "--retry", "2",
         "--connect-timeout", "10",
         "-D", headers_file,
         "-o", tmp_dest,
@@ -1990,7 +1803,12 @@ def download_package(url, target_subpath, is_zip=False, pkg_id="", total_bytes=0
             import zipfile
             extract_target = os.path.dirname(full_dest) or active_dir
             with zipfile.ZipFile(tmp_dest, 'r') as zip_ref:
-                zip_ref.extractall(extract_target)
+                base_real = os.path.realpath(extract_target)
+                for member in zip_ref.infolist():
+                    target_m = os.path.realpath(os.path.join(base_real, member.filename))
+                    if not (target_m == base_real or target_m.startswith(base_real + os.sep)):
+                        raise ValueError("Unsafe ZIP entry rejected: " + member.filename)
+                zip_ref.extractall(base_real)
             os.remove(tmp_dest)
         except Exception as e:
             _remove_dl_progress(safe_id)
@@ -2025,7 +1843,11 @@ def delete_package(target_subpath):
     if not active_dir or not os.path.isdir(active_dir):
         return {"returnValue": False, "error": "Brak aktywnego katalogu."}
     clean_subpath = target_subpath.strip("/\\")
+    if ".." in clean_subpath.replace("\\", "/").split("/"):
+        return {"returnValue": False, "error": "Invalid path (path traversal rejected)."}
     full_path = os.path.join(active_dir, clean_subpath)
+    if not _is_within_dir(active_dir, full_path):
+        return {"returnValue": False, "error": "Target path escapes active storage directory."}
     if not os.path.exists(full_path):
         base_f = os.path.basename(clean_subpath)
         for cand_dir in ["megawads", "mods", "sound-packs", "soundfonts", "iwads", "music-packs", ""]:
@@ -2891,6 +2713,47 @@ def get_storage_sig():
     return {"returnValue": True, "active_mode": mode, "active_dir": active_dir, "sig": sig_str}
 
 if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "--json-b64":
+        try:
+            _raw = base64.b64decode(sys.argv[2]).decode("utf-8")
+            _p = json.loads(_raw)
+            _act = _p.get("action", "")
+        except Exception as _e:
+            print(json.dumps({"returnValue": False, "error": "Invalid json-b64 payload: " + str(_e)}))
+            sys.exit(1)
+        if _act == "mount":
+            print(json.dumps(mount_smb(_p.get("host", ""), _p.get("share", ""), _p.get("user", ""), _p.get("password", ""), _p.get("subdir", "DOOM_LG"), _p.get("automount", None))))
+        elif _act == "automount":
+            _en = bool(_p.get("enable", False))
+            print(json.dumps(set_automount(_en, _p.get("host", ""), _p.get("share", ""), _p.get("user", ""), _p.get("password", ""), _p.get("subdir", "DOOM_LG"))))
+        elif _act == "unmount":
+            print(json.dumps(unmount_smb()))
+        elif _act == "delete_smb":
+            print(json.dumps(delete_smb()))
+        elif _act == "list_remote_shares":
+            print(json.dumps(list_remote_shares(_p.get("ip", ""), _p.get("user", ""), _p.get("password", ""))))
+        elif _act == "check_auth":
+            print(json.dumps(check_share_auth(_p.get("ip", ""), _p.get("share", ""))))
+        elif _act == "init_usb":
+            print(json.dumps(init_usb(_p.get("path", ""))))
+        elif _act == "set_catalog_url":
+            print(json.dumps(set_catalog_url(_p.get("url", ""))))
+        elif _act == "catalog":
+            print(json.dumps(fetch_catalog(_p.get("url", None))))
+        elif _act == "download":
+            print(json.dumps(download_package(_p.get("url", ""), _p.get("filename", ""), _p.get("is_zip", False), _p.get("id", ""), _p.get("total_bytes", 0))))
+        elif _act == "delete_pkg":
+            print(json.dumps(delete_package(_p.get("filename", ""))))
+        elif _act == "dl_progress":
+            print(json.dumps(get_download_progress(_p.get("id", ""))))
+        elif _act == "delete_save":
+            print(json.dumps(delete_save(_p.get("path", ""))))
+        elif _act == "delete_all_saves":
+            print(json.dumps(delete_all_saves(_p.get("engine", "all"))))
+        else:
+            print(json.dumps({"returnValue": False, "error": "Unknown json-b64 action: " + str(_act)}))
+        sys.exit(0)
+
     action = sys.argv[1] if len(sys.argv) > 1 else "status"
 
     if action == "status_sig":
@@ -2913,7 +2776,7 @@ if __name__ == "__main__":
         share = sys.argv[3] if len(sys.argv) > 3 else ""
         user = sys.argv[4] if len(sys.argv) > 4 else ""
         password = sys.argv[5] if len(sys.argv) > 5 else ""
-        subdir = sys.argv[6] if len(sys.argv) > 6 else "doom"
+        subdir = sys.argv[6] if len(sys.argv) > 6 else "DOOM_LG"
         automount = sys.argv[7] if len(sys.argv) > 7 else None
         print(json.dumps(mount_smb(host, share, user, password, subdir, automount)))
     elif action in ["automount", "set_automount"]:
@@ -2922,7 +2785,7 @@ if __name__ == "__main__":
         share = sys.argv[4] if len(sys.argv) > 4 else ""
         user = sys.argv[5] if len(sys.argv) > 5 else ""
         password = sys.argv[6] if len(sys.argv) > 6 else ""
-        subdir = sys.argv[7] if len(sys.argv) > 7 else "doom"
+        subdir = sys.argv[7] if len(sys.argv) > 7 else "DOOM_LG"
         print(json.dumps(set_automount(enable, host, share, user, password, subdir)))
     elif action in ["list_remote_shares", "list_shares", "shares"]:
         target_ip = sys.argv[2] if len(sys.argv) > 2 else ""

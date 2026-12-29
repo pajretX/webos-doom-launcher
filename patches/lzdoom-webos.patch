@@ -1,0 +1,897 @@
+diff --git a/src/common/audio/sound/s_sound.cpp b/src/common/audio/sound/s_sound.cpp
+index 85c0a6dfe1..fb2a2d8dce 100644
+--- a/src/common/audio/sound/s_sound.cpp
++++ b/src/common/audio/sound/s_sound.cpp
+@@ -47,6 +47,7 @@
+ #include "gamestate.h"
+ 
+ CVARD(Bool, snd_enabled, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "enables/disables sound effects")
++CVARD(Bool, snd_precacheall, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "precache all defined sound effects at level load")
+ CVAR(Bool, i_soundinbackground, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ CVAR(Bool, i_pauseinbackground, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+ // killough 2/21/98: optionally use varying pitched sounds
+@@ -143,6 +144,17 @@ void SoundEngine::CacheMarkedSounds()
+ 		MarkUsed(chan->SoundID);
+ 	}
+ 
++	if (snd_precacheall)
++	{
++		for (unsigned i = 1; i < S_sfx.Size(); ++i)
++		{
++			if (!S_sfx[i].bTentative)
++			{
++				S_sfx[i].bUsed = true;
++			}
++		}
++	}
++
+ 	for (unsigned i = 1; i < S_sfx.Size(); ++i)
+ 	{
+ 		if (S_sfx[i].bUsed)
+diff --git a/src/common/menu/menu.cpp b/src/common/menu/menu.cpp
+index 2c1a96d59a..2d204d275c 100644
+--- a/src/common/menu/menu.cpp
++++ b/src/common/menu/menu.cpp
+@@ -745,8 +745,8 @@ bool M_Responder (event_t *ev)
+ 				break;
+ 
+ 			case KEY_JOY2:
+-			case KEY_JOY14:
+ 			case KEY_PAD_B:
++			case KEY_PAD_START:
+ 				mkey = MKEY_Back;
+ 				break;
+ 
+diff --git a/src/common/platform/posix/sdl/i_input.cpp b/src/common/platform/posix/sdl/i_input.cpp
+index 2f3b65403c..87f407c8ca 100644
+--- a/src/common/platform/posix/sdl/i_input.cpp
++++ b/src/common/platform/posix/sdl/i_input.cpp
+@@ -205,7 +205,7 @@ static void MouseRead ()
+ 
+ static void I_CheckNativeMouse ()
+ {
+-	bool focus = SDL_GetKeyboardFocus() != NULL;
++	bool focus = true; // [webOS] Wayland focus stays active even without USB keyboard
+ 
+ 	bool captureModeInGame = sysCallbacks.CaptureModeInGame && sysCallbacks.CaptureModeInGame();
+ 	bool wantNative = !focus || (!use_mouse || GUICapture || !captureModeInGame);
+@@ -364,6 +364,40 @@ void MessagePump (const SDL_Event &sev)
+ 
+ 	case SDL_KEYDOWN:
+ 	case SDL_KEYUP:
++	{
++		SDL_Event mod_sev = sev;
++		int sc = (int)mod_sev.key.keysym.scancode;
++		if (sc == 482 || sc == 481 || sc == SDL_SCANCODE_AC_BACK || mod_sev.key.keysym.sym == SDLK_AC_BACK)
++		{
++			mod_sev.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
++			mod_sev.key.keysym.sym = SDLK_ESCAPE;
++		}
++		else if (sc == 260 || sc == SDL_SCANCODE_SELECT)
++		{
++			mod_sev.key.keysym.scancode = SDL_SCANCODE_RETURN;
++			mod_sev.key.keysym.sym = SDLK_RETURN;
++		}
++		else if (sc == 486) // Magic Remote Red -> Fire (Ctrl)
++		{
++			mod_sev.key.keysym.scancode = SDL_SCANCODE_LCTRL;
++			mod_sev.key.keysym.sym = SDLK_LCTRL;
++		}
++		else if (sc == 487) // Magic Remote Green -> Use (Space)
++		{
++			mod_sev.key.keysym.scancode = SDL_SCANCODE_SPACE;
++			mod_sev.key.keysym.sym = SDLK_SPACE;
++		}
++		else if (sc == 488) // Magic Remote Yellow -> Map (Tab)
++		{
++			mod_sev.key.keysym.scancode = SDL_SCANCODE_TAB;
++			mod_sev.key.keysym.sym = SDLK_TAB;
++		}
++		else if (sc == 489) // Magic Remote Blue -> Sprint (Shift)
++		{
++			mod_sev.key.keysym.scancode = SDL_SCANCODE_LSHIFT;
++			mod_sev.key.keysym.sym = SDLK_LSHIFT;
++		}
++		const SDL_Event &sev = mod_sev;
+ 		if (!GUICapture)
+ 		{
+ 			if (sev.key.repeat)
+@@ -446,6 +480,7 @@ void MessagePump (const SDL_Event &sev)
+ 		}
+ 		break;
+ 
++	}
+ 	case SDL_TEXTINPUT:
+ 		if (GUICapture)
+ 		{
+@@ -465,6 +500,8 @@ void MessagePump (const SDL_Event &sev)
+ 
+ 	case SDL_JOYBUTTONDOWN:
+ 	case SDL_JOYBUTTONUP:
++		if (SDL_IsGameController(sev.jbutton.which))
++			break;
+ 		event.type = sev.type == SDL_JOYBUTTONDOWN ? EV_KeyDown : EV_KeyUp;
+ 		event.data1 = KEY_FIRSTJOYBUTTON + sev.jbutton.button;
+ 		if(event.data1 != 0)
+diff --git a/src/common/platform/posix/sdl/i_joystick.cpp b/src/common/platform/posix/sdl/i_joystick.cpp
+index 74ba21cdcb..dd9abd78f1 100644
+--- a/src/common/platform/posix/sdl/i_joystick.cpp
++++ b/src/common/platform/posix/sdl/i_joystick.cpp
+@@ -1,34 +1,6 @@
+ /*
+ ** i_joystick.cpp
+-**
+-**---------------------------------------------------------------------------
+-** Copyright 2005-2016 Randy Heit
+-** All rights reserved.
+-**
+-** Redistribution and use in source and binary forms, with or without
+-** modification, are permitted provided that the following conditions
+-** are met:
+-**
+-** 1. Redistributions of source code must retain the above copyright
+-**    notice, this list of conditions and the following disclaimer.
+-** 2. Redistributions in binary form must reproduce the above copyright
+-**    notice, this list of conditions and the following disclaimer in the
+-**    documentation and/or other materials provided with the distribution.
+-** 3. The name of the author may not be used to endorse or promote products
+-**    derived from this software without specific prior written permission.
+-**
+-** THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+-** IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+-** OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+-** IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+-** INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+-** NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+-** DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+-** THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+-** (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+-** THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+-**---------------------------------------------------------------------------
+-**
++** SDL2 Joystick + GameController implementation for Linux / LG webOS TV
+ */
+ 
+ #include <SDL2/SDL.h>
+@@ -37,34 +9,71 @@
+ 
+ #include "basics.h"
+ #include "cmdlib.h"
+-
++#include "i_interface.h"
+ #include "m_joy.h"
+ #include "keydef.h"
+ 
+-#define DEFAULT_DEADZONE 0.25f;
+-
+-// Very small deadzone so that floating point magic doesn't happen
++#define DEFAULT_DEADZONE 0.20f
+ #define MIN_DEADZONE 0.000001f
+ 
+ class SDLInputJoystick: public IJoystickConfig
+ {
+ public:
+-	SDLInputJoystick(int DeviceIndex) : DeviceIndex(DeviceIndex), Multiplier(1.0f) , Enabled(true)
++	SDLInputJoystick(int DeviceIndex)
++		: DeviceIndex(DeviceIndex), Device(NULL), Controller(NULL),
++		  Multiplier(1.0f), Enabled(true), ConfigLoaded(false), LastPadButtons(0)
+ 	{
+-		Device = SDL_JoystickOpen(DeviceIndex);
+-		if(Device != NULL)
++		if (SDL_IsGameController(DeviceIndex))
+ 		{
+-			NumAxes = SDL_JoystickNumAxes(Device);
+-			NumHats = SDL_JoystickNumHats(Device);
+-
++			Controller = SDL_GameControllerOpen(DeviceIndex);
++			if (Controller != NULL)
++			{
++				Device = SDL_GameControllerGetJoystick(Controller);
++			}
++		}
++		if (Device == NULL)
++		{
++			Device = SDL_JoystickOpen(DeviceIndex);
++		}
++		if (Device != NULL)
++		{
++			if (Controller != NULL)
++			{
++				NumAxes = 6;
++				NumHats = 0;
++			}
++			else
++			{
++				NumAxes = SDL_JoystickNumAxes(Device);
++				NumHats = SDL_JoystickNumHats(Device);
++			}
+ 			SetDefaultConfig();
++			if (sysCallbacks.GetConfig && sysCallbacks.GetConfig() != nullptr)
++			{
++				ConfigLoaded = true;
++				M_LoadJoystickConfig(this);
++				SanitizeGamepadAxes();
++			}
+ 		}
+ 	}
+ 	~SDLInputJoystick()
+ 	{
+-		if(Device != NULL)
+-			M_SaveJoystickConfig(this);
+-		SDL_JoystickClose(Device);
++		if (Device != NULL)
++		{
++			if (Controller != NULL)
++			{
++				Joy_GenerateButtonEvents(LastPadButtons, 0, 16, KEY_PAD_DPAD_UP);
++			}
++			if (ConfigLoaded) M_SaveJoystickConfig(this);
++		}
++		if (Controller != NULL)
++		{
++			SDL_GameControllerClose(Controller);
++		}
++		else if (Device != NULL)
++		{
++			SDL_JoystickClose(Device);
++		}
+ 	}
+ 
+ 	bool IsValid() const
+@@ -74,6 +83,8 @@ public:
+ 
+ 	FString GetName()
+ 	{
++		if (Controller != NULL && SDL_GameControllerName(Controller) != NULL)
++			return SDL_GameControllerName(Controller);
+ 		return SDL_JoystickName(Device);
+ 	}
+ 	float GetSensitivity()
+@@ -119,7 +130,6 @@ public:
+ 		Axes[axis].Multiplier = scale;
+ 	}
+ 
+-	// Used by the saver to not save properties that are at their defaults.
+ 	bool IsSensitivityDefault()
+ 	{
+ 		return Multiplier == 1.0f;
+@@ -130,29 +140,43 @@ public:
+ 	}
+ 	bool IsAxisMapDefault(int axis)
+ 	{
+-		if(axis >= 5)
++		if (axis >= 5)
+ 			return Axes[axis].GameAxis == JOYAXIS_None;
+ 		return Axes[axis].GameAxis == DefaultAxes[axis];
+ 	}
+ 	bool IsAxisScaleDefault(int axis)
+ 	{
++		if (axis == 3)
++			return Axes[axis].Multiplier == 0.75f;
+ 		return Axes[axis].Multiplier == 1.0f;
+ 	}
+ 
+ 	void SetDefaultConfig()
+ 	{
+-		for(int i = 0;i < GetNumAxes();i++)
++		Axes.Clear();
++		static const char * const PadAxisNames[6] = {
++			"Left Thumb X Axis",
++			"Left Thumb Y Axis",
++			"Right Thumb X Axis",
++			"Right Thumb Y Axis",
++			"Left Trigger",
++			"Right Trigger"
++		};
++		for (int i = 0; i < GetNumAxes(); i++)
+ 		{
+ 			AxisInfo info;
+-			if(i < NumAxes)
++			if (Controller != NULL && i < 6)
++				info.Name = PadAxisNames[i];
++			else if (i < NumAxes)
+ 				info.Name.Format("Axis %d", i+1);
+ 			else
+ 				info.Name.Format("Hat %d (%c)", (i-NumAxes)/2 + 1, (i-NumAxes)%2 == 0 ? 'x' : 'y');
+-			info.DeadZone = DEFAULT_DEADZONE;
+-			info.Multiplier = 1.0f;
++
++			info.DeadZone = (i >= 2) ? 0.15f : DEFAULT_DEADZONE;
++			info.Multiplier = (i == 3) ? 0.75f : 1.0f;
+ 			info.Value = 0.0;
+ 			info.ButtonValue = 0;
+-			if(i >= 5)
++			if (i >= 5)
+ 				info.GameAxis = JOYAXIS_None;
+ 			else
+ 				info.GameAxis = DefaultAxes[i];
+@@ -160,6 +184,20 @@ public:
+ 		}
+ 	}
+ 
++	void SanitizeGamepadAxes()
++	{
++		if ((Controller != NULL || NumAxes >= 6) && Axes.Size() >= 6)
++		{
++			Axes[4].GameAxis = JOYAXIS_None;
++			Axes[5].GameAxis = JOYAXIS_None;
++			if (Axes[2].GameAxis == JOYAXIS_None)
++			{
++				Axes[2].GameAxis = JOYAXIS_Yaw;
++				Axes[3].GameAxis = JOYAXIS_Pitch;
++			}
++		}
++	}
++
+ 	bool GetEnabled()
+ 	{
+ 		return Enabled;
+@@ -179,45 +217,114 @@ public:
+ 
+ 	void AddAxes(float axes[NUM_JOYAXIS])
+ 	{
+-		// Add to game axes.
+ 		for (int i = 0; i < GetNumAxes(); ++i)
+ 		{
+-			if(Axes[i].GameAxis != JOYAXIS_None)
++			if (Axes[i].GameAxis != JOYAXIS_None)
+ 				axes[Axes[i].GameAxis] -= float(Axes[i].Value * Multiplier * Axes[i].Multiplier);
+ 		}
+ 	}
+ 
+ 	void ProcessInput()
+ 	{
++		if (!ConfigLoaded && sysCallbacks.GetConfig && sysCallbacks.GetConfig() != nullptr)
++		{
++			ConfigLoaded = true;
++			M_LoadJoystickConfig(this);
++			SanitizeGamepadAxes();
++		}
++
+ 		uint8_t buttonstate;
+ 
++		if (Controller != NULL)
++		{
++			static const SDL_GameControllerAxis SdlAxes[6] = {
++				SDL_CONTROLLER_AXIS_LEFTX,
++				SDL_CONTROLLER_AXIS_LEFTY,
++				SDL_CONTROLLER_AXIS_RIGHTX,
++				SDL_CONTROLLER_AXIS_RIGHTY,
++				SDL_CONTROLLER_AXIS_TRIGGERLEFT,
++				SDL_CONTROLLER_AXIS_TRIGGERRIGHT
++			};
++
++			for (int i = 0; i < 4; ++i)
++			{
++				buttonstate = 0;
++				Axes[i].Value = SDL_GameControllerGetAxis(Controller, SdlAxes[i]) / 32767.0;
++				Axes[i].Value = Joy_RemoveDeadZone(Axes[i].Value, Axes[i].DeadZone, &buttonstate);
++			}
++
++			// Left stick digital directions for menu navigation (KEY_JOYAXIS1PLUS..2MINUS)
++			buttonstate = Joy_XYAxesToButtons(Axes[0].Value, Axes[1].Value);
++			Joy_GenerateButtonEvents(Axes[0].ButtonValue, buttonstate, 4, KEY_JOYAXIS1PLUS);
++			Axes[0].ButtonValue = buttonstate;
++
++			// Triggers (0.0 to 1.0 in SDL_GameController)
++			uint8_t lt_btn = 0, rt_btn = 0;
++			double lt_val = SDL_GameControllerGetAxis(Controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT) / 32767.0;
++			double rt_val = SDL_GameControllerGetAxis(Controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) / 32767.0;
++			Axes[4].Value = Joy_RemoveDeadZone(lt_val, Axes[4].DeadZone, &lt_btn);
++			Axes[5].Value = Joy_RemoveDeadZone(rt_val, Axes[5].DeadZone, &rt_btn);
++
++			// Also emit Axis5Plus / Axis6Plus for backwards compatibility
++			Joy_GenerateButtonEvents(Axes[4].ButtonValue, lt_btn, 2, KEY_JOYAXIS5PLUS);
++			Axes[4].ButtonValue = lt_btn;
++			Joy_GenerateButtonEvents(Axes[5].ButtonValue, rt_btn, 2, KEY_JOYAXIS6PLUS);
++			Axes[5].ButtonValue = rt_btn;
++
++			// Build 16-bit XInput-style KEY_PAD_* button mask (KEY_PAD_DPAD_UP .. KEY_PAD_Y)
++			int padbuttons = 0;
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_DPAD_UP))       padbuttons |= (1 << 0);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_DPAD_DOWN))     padbuttons |= (1 << 1);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_DPAD_LEFT))     padbuttons |= (1 << 2);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_DPAD_RIGHT))    padbuttons |= (1 << 3);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_START) ||
++			    SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_GUIDE))         padbuttons |= (1 << 4);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_BACK))          padbuttons |= (1 << 5);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_LEFTSTICK))     padbuttons |= (1 << 6);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_RIGHTSTICK))    padbuttons |= (1 << 7);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_LEFTSHOULDER))  padbuttons |= (1 << 8);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) padbuttons |= (1 << 9);
++			if (lt_btn & 1)                                                                   padbuttons |= (1 << 10);
++			if (rt_btn & 1)                                                                   padbuttons |= (1 << 11);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_A))             padbuttons |= (1 << 12);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_B))             padbuttons |= (1 << 13);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_X))             padbuttons |= (1 << 14);
++			if (SDL_GameControllerGetButton(Controller, SDL_CONTROLLER_BUTTON_Y))             padbuttons |= (1 << 15);
++
++			Joy_GenerateButtonEvents(LastPadButtons, padbuttons, 16, KEY_PAD_DPAD_UP);
++			LastPadButtons = padbuttons;
++			return;
++		}
++
+ 		for (int i = 0; i < NumAxes; ++i)
+ 		{
+ 			buttonstate = 0;
+ 
+-			Axes[i].Value = SDL_JoystickGetAxis(Device, i)/32767.0;
+-			Axes[i].Value = Joy_RemoveDeadZone(Axes[i].Value, Axes[i].DeadZone, &buttonstate);
++			if (i == 4 || i == 5)
++			{
++				double raw = (SDL_JoystickGetAxis(Device, i) + 32768.0) / 65535.0;
++				Axes[i].Value = Joy_RemoveDeadZone(raw, Axes[i].DeadZone, &buttonstate);
++			}
++			else
++			{
++				Axes[i].Value = SDL_JoystickGetAxis(Device, i)/32767.0;
++				Axes[i].Value = Joy_RemoveDeadZone(Axes[i].Value, Axes[i].DeadZone, &buttonstate);
++			}
+ 
+-			// Map button to axis
+-			// X and Y are handled differently so if we have 2 or more axes then we'll use that code instead.
+-			if (NumAxes == 1 || (i >= 2 && i < NUM_JOYAXISBUTTONS))
++			if (NumAxes == 1 || (i >= 4 && i < NUM_JOYAXISBUTTONS))
+ 			{
+ 				Joy_GenerateButtonEvents(Axes[i].ButtonValue, buttonstate, 2, KEY_JOYAXIS1PLUS + i*2);
+ 				Axes[i].ButtonValue = buttonstate;
+ 			}
+ 		}
+ 
+-		if(NumAxes > 1)
++		if (NumAxes > 1)
+ 		{
+ 			buttonstate = Joy_XYAxesToButtons(Axes[0].Value, Axes[1].Value);
+ 			Joy_GenerateButtonEvents(Axes[0].ButtonValue, buttonstate, 4, KEY_JOYAXIS1PLUS);
+ 			Axes[0].ButtonValue = buttonstate;
+ 		}
+ 
+-		// Map POV hats to buttons and axes.  Why axes?  Well apparently I have
+-		// a gamepad where the left control stick is a POV hat (instead of the
+-		// d-pad like you would expect, no that's pressure sensitive).  Also
+-		// KDE's joystick dialog maps them to axes as well.
+ 		for (int i = 0; i < NumHats; ++i)
+ 		{
+ 			AxisInfo &x = Axes[NumAxes + i*2];
+@@ -225,22 +332,20 @@ public:
+ 
+ 			buttonstate = SDL_JoystickGetHat(Device, i);
+ 
+-			// If we're going to assume that we can pass SDL's value into
+-			// Joy_GenerateButtonEvents then we might as well assume the format here.
+-			if(buttonstate & 0x1) // Up
++			if (buttonstate & 0x1)
+ 				y.Value = -1.0;
+-			else if(buttonstate & 0x4) // Down
++			else if (buttonstate & 0x4)
+ 				y.Value = 1.0;
+ 			else
+ 				y.Value = 0.0;
+-			if(buttonstate & 0x2) // Left
++			if (buttonstate & 0x2)
+ 				x.Value = 1.0;
+-			else if(buttonstate & 0x8) // Right
++			else if (buttonstate & 0x8)
+ 				x.Value = -1.0;
+ 			else
+ 				x.Value = 0.0;
+ 
+-			if(i < 4)
++			if (i < 4)
+ 			{
+ 				Joy_GenerateButtonEvents(x.ButtonValue, buttonstate, 4, KEY_JOYPOV1_UP + i*4);
+ 				x.ButtonValue = buttonstate;
+@@ -262,9 +367,12 @@ protected:
+ 
+ 	int					DeviceIndex;
+ 	SDL_Joystick		*Device;
++	SDL_GameController	*Controller;
+ 
+ 	float				Multiplier;
+ 	bool				Enabled;
++	bool				ConfigLoaded;
++	int					LastPadButtons;
+ 	TArray<AxisInfo>	Axes;
+ 	int					NumAxes;
+ 	int					NumHats;
+@@ -272,28 +380,36 @@ protected:
+ 	friend class SDLInputJoystickManager;
+ };
+ 
+-// [Nash 4 Feb 2024] seems like on Linux, the third axis is actually the Left Trigger, resulting in the player uncontrollably looking upwards.
+-const EJoyAxis SDLInputJoystick::DefaultAxes[5] = {JOYAXIS_Side, JOYAXIS_Forward, JOYAXIS_None, JOYAXIS_Yaw, JOYAXIS_Pitch};
++// Modern 4-axis twin-stick mapping: Axis 0=Side, Axis 1=Forward, Axis 2=Yaw, Axis 3=Pitch, Axis 4+=None
++const EJoyAxis SDLInputJoystick::DefaultAxes[5] = {JOYAXIS_Side, JOYAXIS_Forward, JOYAXIS_Yaw, JOYAXIS_Pitch, JOYAXIS_None};
+ 
+ class SDLInputJoystickManager
+ {
+ public:
+ 	SDLInputJoystickManager()
+ 	{
+-		for(int i = 0;i < SDL_NumJoysticks();i++)
++		ScanDevices();
++	}
++	~SDLInputJoystickManager()
++	{
++		for(unsigned int i = 0;i < Joysticks.Size();i++)
++			delete Joysticks[i];
++	}
++
++	void ScanDevices()
++	{
++		if (Joysticks.Size() > 0)
++			return;
++		int num = SDL_NumJoysticks();
++		for (int i = 0; i < num; i++)
+ 		{
+ 			SDLInputJoystick *device = new SDLInputJoystick(i);
+-			if(device->IsValid())
++			if (device->IsValid())
+ 				Joysticks.Push(device);
+ 			else
+ 				delete device;
+ 		}
+ 	}
+-	~SDLInputJoystickManager()
+-	{
+-		for(unsigned int i = 0;i < Joysticks.Size();i++)
+-			delete Joysticks[i];
+-	}
+ 
+ 	void AddAxes(float axes[NUM_JOYAXIS])
+ 	{
+@@ -302,15 +418,25 @@ public:
+ 	}
+ 	void GetDevices(TArray<IJoystickConfig *> &sticks)
+ 	{
++		ScanDevices();
+ 		for(unsigned int i = 0;i < Joysticks.Size();i++)
+ 		{
+-			M_LoadJoystickConfig(Joysticks[i]);
++			if (!Joysticks[i]->ConfigLoaded)
++			{
++				Joysticks[i]->ConfigLoaded = true;
++				M_LoadJoystickConfig(Joysticks[i]);
++				Joysticks[i]->SanitizeGamepadAxes();
++			}
+ 			sticks.Push(Joysticks[i]);
+ 		}
+ 	}
+ 
+-	void ProcessInput() const
++	void ProcessInput()
+ 	{
++		if (Joysticks.Size() == 0 && SDL_NumJoysticks() > 0)
++		{
++			ScanDevices();
++		}
+ 		for(unsigned int i = 0;i < Joysticks.Size();++i)
+ 			if(Joysticks[i]->Enabled) Joysticks[i]->ProcessInput();
+ 	}
+@@ -323,7 +449,7 @@ void I_StartupJoysticks()
+ {
+ #ifndef NO_SDL_JOYSTICK
+ 	SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+-	if(SDL_InitSubSystem(SDL_INIT_JOYSTICK) >= 0)
++	if(SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) >= 0)
+ 		JoystickManager = new SDLInputJoystickManager();
+ #endif
+ }
+@@ -332,7 +458,8 @@ void I_ShutdownInput()
+ 	if(JoystickManager)
+ 	{
+ 		delete JoystickManager;
+-		SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
++		JoystickManager = NULL;
++		SDL_QuitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
+ 	}
+ }
+ 
+diff --git a/src/common/platform/posix/sdl/i_system.cpp b/src/common/platform/posix/sdl/i_system.cpp
+index 79dedc3e97..cf391870ad 100644
+--- a/src/common/platform/posix/sdl/i_system.cpp
++++ b/src/common/platform/posix/sdl/i_system.cpp
+@@ -171,7 +171,7 @@ void CalculateCPUSpeed()
+ 	PerfAvailable = true;
+ 	PerfToSec = 1./frq;
+ 	PerfToMillisec = PerfToSec*1000.;
+-#elif defined(__linux__)
++#elif defined(__linux__) && (defined(__x86_64__) || defined(__i386__))
+ 	// [MK] read from perf values if we can
+ 	struct perf_event_attr pe;
+ 	memset(&pe,0,sizeof(struct perf_event_attr));
+diff --git a/src/common/rendering/gles/gles_framebuffer.cpp b/src/common/rendering/gles/gles_framebuffer.cpp
+index dc86e75bc5..bf441fe470 100644
+--- a/src/common/rendering/gles/gles_framebuffer.cpp
++++ b/src/common/rendering/gles/gles_framebuffer.cpp
+@@ -192,7 +192,18 @@ void OpenGLFrameBuffer::CopyScreenToBuffer(int width, int height, uint8_t* scr)
+ 
+ 	// strictly speaking not needed as the glReadPixels should block until the scene is rendered, but this is to safeguard against shitty drivers
+ 	glFinish();
+-	glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, scr);
++	// OpenGL ES only guarantees GL_RGBA + GL_UNSIGNED_BYTE for glReadPixels.
++	TArray<uint8_t> rgba(width * height * 4, true);
++	glPixelStorei(GL_PACK_ALIGNMENT, 1);
++	glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, &rgba[0]);
++	glPixelStorei(GL_PACK_ALIGNMENT, 4);
++	const int npixels = width * height;
++	for (int i = 0; i < npixels; ++i)
++	{
++		scr[i * 3 + 0] = rgba[i * 4 + 0];
++		scr[i * 3 + 1] = rgba[i * 4 + 1];
++		scr[i * 3 + 2] = rgba[i * 4 + 2];
++	}
+ }
+ 
+ //===========================================================================
+@@ -388,9 +399,9 @@ TArray<uint8_t> OpenGLFrameBuffer::GetScreenshotBuffer(int &pitch, ESSType &colo
+ 	// Grab what is in the back buffer.
+ 	// We cannot rely on SCREENWIDTH/HEIGHT here because the output may have been scaled.
+ 	TArray<uint8_t> pixels;
+-	pixels.Resize(viewport.width * viewport.height * 3);
++	pixels.Resize(viewport.width * viewport.height * 4);
+ 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+-	glReadPixels(viewport.left, viewport.top, viewport.width, viewport.height, GL_RGB, GL_UNSIGNED_BYTE, &pixels[0]);
++	glReadPixels(viewport.left, viewport.top, viewport.width, viewport.height, GL_RGBA, GL_UNSIGNED_BYTE, &pixels[0]);
+ 	glPixelStorei(GL_PACK_ALIGNMENT, 4);
+ 
+ 	// Copy to screenshot buffer:
+@@ -409,7 +420,7 @@ TArray<uint8_t> OpenGLFrameBuffer::GetScreenshotBuffer(int &pitch, ESSType &colo
+ 			float v = (y + 0.5f) * rcpHeight;
+ 			int sx = u * viewport.width;
+ 			int sy = v * viewport.height;
+-			int sindex = (sx + sy * viewport.width) * 3;
++			int sindex = (sx + sy * viewport.width) * 4;
+ 			int dindex = (x + (h - y - 1) * w) * 3;
+ 			ScreenshotBuffer[dindex] = pixels[sindex];
+ 			ScreenshotBuffer[dindex + 1] = pixels[sindex + 1];
+diff --git a/src/common/rendering/gles/gles_renderer.cpp b/src/common/rendering/gles/gles_renderer.cpp
+index 1a33b3bd7f..4757d61ad3 100644
+--- a/src/common/rendering/gles/gles_renderer.cpp
++++ b/src/common/rendering/gles/gles_renderer.cpp
+@@ -89,6 +89,7 @@ void FGLRenderer::Initialize(int width, int height)
+ 
+ 	mShaderManager = new FShaderManager;
+ 	mSamplerManager = new FSamplerManager;
++	mShaderManager->Prewarm();
+ }
+ 
+ FGLRenderer::~FGLRenderer() 
+diff --git a/src/common/rendering/gles/gles_shader.cpp b/src/common/rendering/gles/gles_shader.cpp
+index dba9a233a6..63814f5f0c 100644
+--- a/src/common/rendering/gles/gles_shader.cpp
++++ b/src/common/rendering/gles/gles_shader.cpp
+@@ -75,6 +75,8 @@ static const char *ShaderMagic = "ZDSC";
+ 
+ static std::map<FString, std::unique_ptr<ProgramBinary>> ShaderCache; // Not a TMap because it doesn't support unique_ptr move semantics
+ 
++extern "C" void* SDL_GL_GetProcAddress(const char* proc);
++
+ bool IsShaderCacheActive()
+ {
+ 	static bool active = true;
+@@ -82,9 +84,32 @@ bool IsShaderCacheActive()
+ 
+ 	if (firstcall)
+ 	{
+-		const char *vendor = (const char *)glGetString(GL_VENDOR);
+-		active = !(strstr(vendor, "Intel") == nullptr);
+ 		firstcall = false;
++
++		// Dynamically load binary program functions if not already set by loader
++		if (!glProgramBinary)
++		{
++			glProgramBinary = (decltype(glProgramBinary))SDL_GL_GetProcAddress("glProgramBinary");
++			if (!glProgramBinary)
++				glProgramBinary = (decltype(glProgramBinary))SDL_GL_GetProcAddress("glProgramBinaryOES");
++		}
++		if (!glGetProgramBinary)
++		{
++			glGetProgramBinary = (decltype(glGetProgramBinary))SDL_GL_GetProcAddress("glGetProgramBinary");
++			if (!glGetProgramBinary)
++				glGetProgramBinary = (decltype(glGetProgramBinary))SDL_GL_GetProcAddress("glGetProgramBinaryOES");
++		}
++
++		GLint numFormats = 0;
++		glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &numFormats);
++
++		active = (numFormats > 0 && glProgramBinary != nullptr && glGetProgramBinary != nullptr);
++
++		const char *vendor = (const char *)glGetString(GL_VENDOR);
++		const char *renderer = (const char *)glGetString(GL_RENDERER);
++		Printf("GLES Shader Cache: %s (vendor: %s, renderer: %s, formats: %d, glProgramBinary: %p, glGetProgramBinary: %p)\n",
++			active ? "ENABLED" : "DISABLED", vendor ? vendor : "unknown", renderer ? renderer : "unknown",
++			numFormats, (void*)glProgramBinary, (void*)glGetProgramBinary);
+ 	}
+ 	return active;
+ }
+@@ -502,6 +527,17 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
+ 		binary = LoadCachedProgramBinary(vp_comb, fp_comb, binaryFormat);
+ 
+ 	bool linked = false;
++	if (binary.Size() > 0 && glProgramBinary)
++	{
++		glProgramBinary(shaderData->hShader, binaryFormat, binary.Data(), binary.Size());
++		GLint status = 0;
++		glGetProgramiv(shaderData->hShader, GL_LINK_STATUS, &status);
++		linked = (status == GL_TRUE);
++		if (linked)
++		{
++			DPrintf(DMSG_NOTIFY, "Loaded shader '%s' from cache (%u bytes)\n", name, binary.Size());
++		}
++	}
+ 
+ 	if (!linked)
+ 	{
+@@ -561,6 +597,19 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
+ 			// only print message if there's an error.
+ 			I_Error("Init Shader '%s':\n%s\n", name, error.GetChars());
+ 		}
++		else if (glProgramBinary && glGetProgramBinary && IsShaderCacheActive())
++		{
++			int binaryLength = 0;
++			glGetProgramiv(shaderData->hShader, GL_PROGRAM_BINARY_LENGTH, &binaryLength);
++			if (binaryLength > 0)
++			{
++				binary.Resize(binaryLength);
++				glGetProgramBinary(shaderData->hShader, binary.Size(), &binaryLength, &binaryFormat, binary.Data());
++				binary.Resize(binaryLength);
++				SaveCachedProgramBinary(vp_comb, fp_comb, binary, binaryFormat);
++				DPrintf(DMSG_NOTIFY, "Saved shader '%s' to cache (%d bytes)\n", name, binaryLength);
++			}
++		}
+ 	}
+ 	else
+ 	{
+@@ -939,4 +988,63 @@ void gl_DestroyUserShaders()
+ 	// todo
+ }
+ 
++
++void FShaderCollection::Prewarm()
++{
++	for (unsigned m = 0; m < mMaterialShaders.Size() && m < 2; m++)
++	{
++		FShader *sh = mMaterialShaders[m];
++		if (!sh) continue;
++
++		for (int dynLightMod = 0; dynLightMod <= 1; dynLightMod++)
++		{
++			for (int dynLightAdd = 0; dynLightAdd <= 1; dynLightAdd++)
++			{
++				for (int banded = 0; banded <= 1; banded++)
++				{
++					for (int tm = 0; tm <= 1; tm++)
++					{
++						ShaderFlavourData flavour;
++						memset(&flavour, 0, sizeof(flavour));
++						flavour.textureMode = tm;
++						flavour.useULightLevel = 1;
++						flavour.dynLightsMod = dynLightMod;
++						flavour.dynLightsAdd = dynLightAdd;
++						flavour.bandedSwLight = banded;
++						sh->Bind(flavour);
++					}
++				}
++			}
++		}
++	}
++
++	if (mMaterialShadersNAT.Size() > 0 && mMaterialShadersNAT[0])
++	{
++		FShader *sh = mMaterialShadersNAT[0];
++		for (int dynLightMod = 0; dynLightMod <= 1; dynLightMod++)
++		{
++			ShaderFlavourData flavour;
++			memset(&flavour, 0, sizeof(flavour));
++			flavour.useULightLevel = 1;
++			flavour.dynLightsMod = dynLightMod;
++			sh->Bind(flavour);
++		}
++	}
++}
++
++void FShaderManager::Prewarm()
++{
++	if (!IsShaderCacheActive())
++		return;
++
++	if (mPassShaders.Size() > 0 && mPassShaders[0])
++	{
++		Printf("Pre-warming GLES shader cache...\n");
++		mPassShaders[0]->Prewarm();
++		glUseProgram(0);
++		mActiveShader = nullptr;
++		Printf("Pre-warming finished (%u cached programs in memory)\n", (unsigned)ShaderCache.size());
++	}
+ }
++
++} // namespace OpenGLESRenderer
+diff --git a/src/common/rendering/gles/gles_shader.h b/src/common/rendering/gles/gles_shader.h
+index 31ebffa39b..73759b59d4 100644
+--- a/src/common/rendering/gles/gles_shader.h
++++ b/src/common/rendering/gles/gles_shader.h
+@@ -448,6 +448,7 @@ public:
+ 	FShader *Get(unsigned int eff, bool alphateston, EPassType passType);
+ 
+ 	void SetActiveShader(FShader::ShaderVariantData *sh);
++	void Prewarm();
+ private:
+ 
+ 	FShader::ShaderVariantData *mActiveShader = nullptr;
+@@ -470,6 +471,7 @@ public:
+ 	~FShaderCollection();
+ 	FShader *Compile(const char *ShaderName, const char *ShaderPath, const char *LightModePath, const char *shaderdefines, bool usediscard, EPassType passType);
+ 	int Find(const char *mame);
++	void Prewarm();
+ 	FShader *BindEffect(int effect, ShaderFlavourData& flavour);
+ 
+ 	FShader *Get(unsigned int eff, bool alphateston)
+diff --git a/src/common/rendering/gles/gles_shaderprogram.cpp b/src/common/rendering/gles/gles_shaderprogram.cpp
+index efc94c71df..fd121a1d50 100644
+--- a/src/common/rendering/gles/gles_shaderprogram.cpp
++++ b/src/common/rendering/gles/gles_shaderprogram.cpp
+@@ -142,6 +142,13 @@ void FShaderProgram::Link(const char *name)
+ 		binary = LoadCachedProgramBinary(mShaderSources[Vertex], mShaderSources[Fragment], binaryFormat);
+ 
+ 	bool loadedFromBinary = false;
++	if (binary.Size() > 0 && glProgramBinary)
++	{
++		glProgramBinary(mProgram, binaryFormat, binary.Data(), binary.Size());
++		GLint status = 0;
++		glGetProgramiv(mProgram, GL_LINK_STATUS, &status);
++		loadedFromBinary = (status == GL_TRUE);
++	}
+ 
+ 	if (!loadedFromBinary)
+ 	{
+@@ -156,6 +163,18 @@ void FShaderProgram::Link(const char *name)
+ 		{
+ 			I_FatalError("Link Shader '%s':\n%s\n", name, GetProgramInfoLog(mProgram).GetChars());
+ 		}
++		else if (glProgramBinary && glGetProgramBinary && IsShaderCacheActive())
++		{
++			int binaryLength = 0;
++			glGetProgramiv(mProgram, GL_PROGRAM_BINARY_LENGTH, &binaryLength);
++			if (binaryLength > 0)
++			{
++				binary.Resize(binaryLength);
++				glGetProgramBinary(mProgram, binary.Size(), &binaryLength, &binaryFormat, binary.Data());
++				binary.Resize(binaryLength);
++				SaveCachedProgramBinary(mShaderSources[Vertex], mShaderSources[Fragment], binary, binaryFormat);
++			}
++		}
+ 	}
+ 
+ 	// This is only for old OpenGL which didn't allow to set the binding from within the shader.
+diff --git a/wadsrc/static/zscript/engine/ui/menu/textentermenu.zs b/wadsrc/static/zscript/engine/ui/menu/textentermenu.zs
+index 373bd76cc5..a7b9dad723 100644
+--- a/wadsrc/static/zscript/engine/ui/menu/textentermenu.zs
++++ b/wadsrc/static/zscript/engine/ui/menu/textentermenu.zs
+@@ -175,7 +175,7 @@ class TextEnterMenu : Menu
+ 
+ 	override bool MouseEvent(int type, int x, int y)
+ 	{
+-		int cell_width = 18 * CleanXfac_1;
++		int cell_width = 20 * CleanXfac_1;
+ 		int cell_height = (ui_classic? 12 : 16) * CleanYfac_1;
+ 		int screen_y = screen.GetHeight() - INPUTGRID_HEIGHT * cell_height;
+ 		int screen_x = (screen.GetWidth() - INPUTGRID_WIDTH * cell_width) / 2;
+@@ -316,7 +316,7 @@ class TextEnterMenu : Menu
+ 		if (mInputGridOkay)
+ 		{
+ 			String InputGridChars = Chars;
+-			int cell_width = 18 * CleanXfac_1;
++			int cell_width = 20 * CleanXfac_1;
+ 			int cell_height = (ui_classic? 12 : 16) * CleanYfac_1;
+ 			int top_padding = cell_height / 2 - displayFont.GetHeight() * CleanYfac_1 / 2;
+ 
+@@ -365,7 +365,7 @@ class TextEnterMenu : Menu
+ 					else if (ch == 8 || ch == 0)
+ 					{
+ 						// Draw the backspace and end "characters".
+-						String str = ch == 8 ? "←" : "↲";
++						String str = ch == 8 ? "DEL" : "OK";
+ 						screen.DrawText(displayFont, colr,
+ 							xx + cell_width/2 - displayFont.StringWidth(str)*CleanXfac_1/2,
+ 							yy + top_padding, str, DTA_CleanNoMove_1, true);

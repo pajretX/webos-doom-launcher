@@ -1,5 +1,5 @@
 #!/bin/sh
-APP_DIR="/media/developer/apps/usr/palm/applications/com.doom.launcher"
+APP_DIR="/media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher"
 if [ -f /tmp/doom-pad-bridge.pid ]; then
   OLD=$(cat /tmp/doom-pad-bridge.pid 2>/dev/null)
   [ -n "$OLD" ] && kill "$OLD" 2>/dev/null

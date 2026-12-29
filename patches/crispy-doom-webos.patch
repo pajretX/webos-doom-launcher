@@ -1,0 +1,153 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index dbf1da4..d43ae16 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -30,6 +30,12 @@ else()
+                         "-Wredundant-decls")
+ endif()
+ 
++# Use 64-bit off_t/inode so readdir() does not fail with EOVERFLOW on
++# filesystems reporting 64-bit inode numbers (e.g. CIFS/SMB mounts).
++# Without this, i_glob.c readdir() silently returns NULL and music-pack
++# substitution configs / autoload directories are never scanned.
++add_compile_definitions(_FILE_OFFSET_BITS=64)
++
+ option(CMAKE_FIND_PACKAGE_PREFER_CONFIG
+        "Lookup package config files before using find modules" On)
+ 
+diff --git a/src/doom/g_game.c b/src/doom/g_game.c
+index f7f7f42..9de5143 100644
+--- a/src/doom/g_game.c
++++ b/src/doom/g_game.c
+@@ -743,7 +743,7 @@ void G_BuildTiccmd (ticcmd_t* cmd, int maketic)
+ 	|| joybuttons[joybfire]) 
+ 	cmd->buttons |= BT_ATTACK; 
+  
+-    if (gamekeydown[key_use]
++    if (gamekeydown[key_use] || gamekeydown[KEY_ENTER]
+      || joybuttons[joybuse]
+      || mousebuttons[mousebuse])
+     { 
+diff --git a/src/doom/m_menu.c b/src/doom/m_menu.c
+index 919258a..67260c6 100644
+--- a/src/doom/m_menu.c
++++ b/src/doom/m_menu.c
+@@ -2407,7 +2407,7 @@ boolean M_Responder (event_t* ev)
+ #define JOY_BUTTON_MAPPED(x) ((x) >= 0)
+ #define JOY_BUTTON_PRESSED(x) (JOY_BUTTON_MAPPED(x) && (ev->data1 & (1 << (x))) != 0)
+ 
+-            if (JOY_BUTTON_PRESSED(joybfire))
++            if (JOY_BUTTON_PRESSED(joybfire) || JOY_BUTTON_PRESSED(joybjump))
+             {
+                 // Simulate a 'Y' keypress when Doom show a Y/N dialog with Fire button.
+                 if (messageToPrint && messageNeedsInput)
+@@ -2430,7 +2430,7 @@ boolean M_Responder (event_t* ev)
+                 }
+                 joywait = I_GetTime() + 5;
+             }
+-            if (JOY_BUTTON_PRESSED(joybuse))
++            if (JOY_BUTTON_PRESSED(joybuse) || JOY_BUTTON_PRESSED(8))
+             {
+                 // Simulate a 'N' keypress when Doom show a Y/N dialog with Use button.
+                 if (messageToPrint && messageNeedsInput)
+diff --git a/src/i_input.c b/src/i_input.c
+index d92ee79..ddc3777 100644
+--- a/src/i_input.c
++++ b/src/i_input.c
+@@ -132,6 +132,28 @@ static int TranslateKey(SDL_Keysym *sym)
+         case SDL_SCANCODE_RALT:
+             return KEY_RALT;
+ 
++        // [webOS LG Magic Remote support]
++        case 482: // IR_KEY_BACK
++        case 481: // IR_KEY_EXIT
++        case SDL_SCANCODE_AC_BACK:
++            return KEY_ESCAPE;
++
++        case 260: // IR_KEY_SELECT / OK
++        case SDL_SCANCODE_SELECT:
++            return KEY_ENTER;
++
++        case 486: // IR_KEY_RED -> Fire
++            return KEY_RCTRL;
++
++        case 487: // IR_KEY_GREEN -> Use
++            return ' ';
++
++        case 488: // IR_KEY_YELLOW -> Automap
++            return KEY_TAB;
++
++        case 489: // IR_KEY_BLUE -> Sprint
++            return KEY_RSHIFT;
++
+         default:
+             if (scancode >= 0 && scancode < arrlen(scancode_translate_table))
+             {
+@@ -151,7 +173,7 @@ static int GetLocalizedKey(SDL_Keysym *sym)
+ {
+     // When using Vanilla mapping, we just base everything off the scancode
+     // and always pretend the user is using a US layout keyboard.
+-    if (vanilla_keyboard_mapping)
++    if (vanilla_keyboard_mapping || sym->scancode >= 260)
+     {
+         return TranslateKey(sym);
+     }
+diff --git a/src/i_joystick.c b/src/i_joystick.c
+index eb903de..8f3e0b8 100644
+--- a/src/i_joystick.c
++++ b/src/i_joystick.c
+@@ -208,13 +208,17 @@ void I_InitGamepad(void)
+     joystick_index = index;
+     gamepad_type = SDL_GameControllerTypeForIndex(index);
+ 
+-    if (strcmp(joystick_guid, ""))
++    // [webOS patch] joystick_guid moze wskazywac na literal "" (pamiec .rodata).
++    // SDL_JoystickGetGUIDString() pisze do tego bufora, wiec MUSIMY miec
++    // zapisywalna pamiec. Uzywamy statycznego bufora - bez wyciekow,
++    // bez UB przy pierwszym uruchomieniu.
+     {
+-        joystick_guid = malloc(GUID_STRING_BUF_SIZE);
+-    }
++        static char guid_buf[GUID_STRING_BUF_SIZE];
+ 
+-    guid = SDL_JoystickGetDeviceGUID(joystick_index);
+-    SDL_JoystickGetGUIDString(guid, joystick_guid, GUID_STRING_BUF_SIZE);
++        guid = SDL_JoystickGetDeviceGUID(joystick_index);
++        SDL_JoystickGetGUIDString(guid, guid_buf, GUID_STRING_BUF_SIZE);
++        joystick_guid = guid_buf;
++    }
+ 
+     // GameController events do not fire if Joystick events are disabled.
+     SDL_JoystickEventState(SDL_ENABLE);
+diff --git a/src/i_sound.c b/src/i_sound.c
+index 443ce4d..1067440 100644
+--- a/src/i_sound.c
++++ b/src/i_sound.c
+@@ -17,8 +17,11 @@
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ 
+ #include "config.h"
++
++#include <SDL.h>
+ #include "doomtype.h"
+ 
+ #include "gusconf.h"
+diff --git a/src/i_video.c b/src/i_video.c
+index f71f606..3b72a7e 100644
+--- a/src/i_video.c
++++ b/src/i_video.c
+@@ -1815,6 +1815,11 @@ void I_InitGraphics(void)
+         I_Error("Failed to initialize video: %s", SDL_GetError());
+     }
+ 
++    // [webos] Zapobiegaj wlaczaniu sie wygaszacza ekranu przez tvpowerd.
++    // SDL2 webOS rejestruje wtedy wakelock przez
++    // luna://com.webos.service.tvpower/power/registerScreenSaverRequest.
++    SDL_DisableScreenSaver();
++
+     // When in screensaver mode, run full screen and auto detect
+     // screen dimensions (don't change video mode)
+     if (screensaver_mode)

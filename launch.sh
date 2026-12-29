@@ -15,14 +15,14 @@ elif [ -d /media/developer/doom_smb/doom ]; then
 elif [ -d /media/developer/doom_smb ]; then
   DOOM_DIR="/media/developer/doom_smb"
 else
-  for u in /media/usb/* /tmp/usb/*; do
+  for u in /tmp/usb/*/* /media/usb/*/* /media/usb/* /tmp/usb/*; do
     if [ -d "$u/DOOM_LG" ]; then DOOM_DIR="$u/DOOM_LG"; break; fi
     if [ -d "$u/doom" ]; then DOOM_DIR="$u/doom"; break; fi
   done
 fi
-[ -n "$DOOM_DIR" ] || DOOM_DIR="/media/developer/apps/usr/palm/applications/com.doom.launcher/wads"
+[ -n "$DOOM_DIR" ] || DOOM_DIR="/media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/wads"
 
-APP_ROOT="/media/developer/apps/usr/palm/applications/com.doom.launcher"
+APP_ROOT="/media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher"
 FACTORY_CONF="$APP_ROOT/factory_defaults"
 INTERNAL_CONF="$APP_ROOT/internal_config"
 
@@ -63,103 +63,125 @@ CLEAN_RAM_TARGETS=""
 # Parse arguments
 while [ $# -gt 0 ]; do
   case "$1" in
+    --json-b64)
+      B64="$2"
+      case "$B64" in
+        ''|*[!A-Za-z0-9+/=]*)
+          echo '{"returnValue":false,"error":"Invalid base64 payload"}'
+          exit 1
+          ;;
+      esac
+      python "$APP_ROOT/storage_guard.py" --json-b64 "$B64"
+      exit $?
+      ;;
+    --ram-json-b64)
+      B64="$2"
+      case "$B64" in
+        ''|*[!A-Za-z0-9+/=]*)
+          echo '{"returnValue":false,"error":"Invalid base64 payload"}'
+          exit 1
+          ;;
+      esac
+      python "$APP_ROOT/ram_guard.py" --json-b64 "$B64"
+      exit $?
+      ;;
     --storage-sig)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py status_sig
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py status_sig
       exit 0
       ;;
     --storage-status)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py status
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py status
       exit 0
       ;;
     --smb-mount)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py mount "$2" "$3" "$4" "$5" "$6" "$7"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py mount "$2" "$3" "$4" "$5" "$6" "$7"
       exit 0
       ;;
     --smb-automount)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py automount "$2" "$3" "$4" "$5" "$6" "$7"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py automount "$2" "$3" "$4" "$5" "$6" "$7"
       exit 0
       ;;
     --smb-unmount)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py unmount
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py unmount
       exit 0
       ;;
     --smb-delete|--smb-forget)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py delete_smb
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py delete_smb
       exit 0
       ;;
     --scaffold)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py scaffold "$2"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py scaffold "$2"
       exit 0
       ;;
     --usb-init)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py init_usb "$2"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py init_usb "$2"
       exit 0
       ;;
     --check-ram)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/ram_guard.py check
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/ram_guard.py check
       exit 0
       ;;
     --reset-factory-config)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py reset_factory
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py reset_factory
       exit 0
       ;;
     --fetch-catalog)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py catalog "$2"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py catalog "$2"
       exit 0
       ;;
     --get-catalog-url)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py get_catalog_url
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py get_catalog_url
       exit 0
       ;;
     --set-catalog-url)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py set_catalog_url "$2"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py set_catalog_url "$2"
       exit 0
       ;;
     --download-package)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py download "$2" "$3" "$4" "$5" "$6"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py download "$2" "$3" "$4" "$5" "$6"
       exit 0
       ;;
     --download-progress)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py dl_progress "$2"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py dl_progress "$2"
       exit 0
       ;;
     --delete-package)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py delete_pkg "$2"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py delete_pkg "$2"
       exit 0
       ;;
     --list-shares|--list-remote-shares)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py list_remote_shares "$2" "$3" "$4"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py list_remote_shares "$2" "$3" "$4"
       exit 0
       ;;
     --scan-network)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py scan_net
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py scan_net
       exit 0
       ;;
     --list-saves)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py list_saves "$2"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py list_saves "$2"
       exit 0
       ;;
     --delete-save)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py delete_save "$2"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py delete_save "$2"
       exit 0
       ;;
     --delete-all-saves)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py delete_all_saves "$2"
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py delete_all_saves "$2"
       exit 0
       ;;
     --check-tidy)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py check_tidy
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py check_tidy
       exit 0
       ;;
     --execute-tidy)
-      python /media/developer/apps/usr/palm/applications/com.doom.launcher/storage_guard.py execute_tidy
+      python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/storage_guard.py execute_tidy
       exit 0
       ;;
     --clean-ram)
       CLEAN_RAM_TARGETS="$2"
       shift 2
       if [ $# -eq 0 ]; then
-        python /media/developer/apps/usr/palm/applications/com.doom.launcher/ram_guard.py clean "$CLEAN_RAM_TARGETS"
+        python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/ram_guard.py clean "$CLEAN_RAM_TARGETS"
         exit 0
       fi
       ;;
@@ -169,7 +191,13 @@ while [ $# -gt 0 ]; do
         [ -n "$OLD_WD" ] && kill "$OLD_WD" 2>/dev/null
         rm -f /tmp/doom-return-watchdog.pid
       fi
-      luna-send -n 1 luna://com.webos.applicationManager/closeByAppId '{"id":"com.doom.launcher"}'
+      if [ -f /tmp/doom-pad-bridge.pid ]; then
+        PAD_PID=$(cat /tmp/doom-pad-bridge.pid 2>/dev/null)
+        [ -n "$PAD_PID" ] && kill "$PAD_PID" 2>/dev/null
+        rm -f /tmp/doom-pad-bridge.pid
+      fi
+      killall pad-reader 2>/dev/null || true
+      luna-send -n 1 luna://com.webos.applicationManager/closeByAppId '{"id":"io.github.pajretx.doomlauncher"}'
       exit 0
       ;;
     --engine) ENGINE="$2"; shift 2 ;;
@@ -233,8 +261,8 @@ fi
 log "=== Żądanie startu DOOM: engine=$ENGINE, iwad=$IWAD, megawad=$MEGAWAD, dry_run=$DRY_RUN ==="
 
 if [ -n "$CLEAN_RAM_TARGETS" ]; then
-  log "Optymalizacja RAM: zamykanie aplikacji [$CLEAN_RAM_TARGETS] i zrzucanie pamieci podrecznej..."
-  python /media/developer/apps/usr/palm/applications/com.doom.launcher/ram_guard.py clean "$CLEAN_RAM_TARGETS" >> "$LOG_FILE" 2>&1
+  log "Optymalizacja RAM: zamykanie aplikacji [$CLEAN_RAM_TARGETS] (polite closeByAppId)..."
+  python /media/developer/apps/usr/palm/applications/io.github.pajretx.doomlauncher/ram_guard.py clean "$CLEAN_RAM_TARGETS" >> "$LOG_FILE" 2>&1
 fi
 
 # Helper to update key=value in an ini file inside the right section (default: [GlobalSettings])
@@ -428,7 +456,7 @@ except Exception:
 
     # Autoload directory (BUG: NAS cfg had a broken path without the slash:
     # .../com.crispy.doomautoload). Point it at the app's own autoload dir.
-    CR_AUTOLOAD="/media/developer/apps/usr/palm/applications/com.crispy.doom/autoload"
+    CR_AUTOLOAD="$APP_ROOT/engines/crispy/autoload"
     update_cfg_kv "$CR_CFG" "autoload_path" "\"$CR_AUTOLOAD\""
 
     # Cleanup misplaced snd_musicdevice from crispy-doom.cfg (belongs in default.cfg)
@@ -484,7 +512,8 @@ except Exception:
     esac
   fi
 
-  TARGET_APP="com.crispy.doom"
+  TARGET_APP="crispy"
+  TARGET_EXEC="$APP_ROOT/engines/crispy/crispy-main"
 
 else
   # Engine: LZDoom
@@ -657,7 +686,7 @@ else
       default|custom)
         # Dynamic fallback: never pass invalid "lzdoom" string to FluidSynth!
         AUTO_SF2=""
-        for sf_cand in           "/media/developer/apps/usr/palm/applications/com.lzdoom/lzdoom.sf2"           "/media/developer/apps/usr/palm/applications/com.lzdoom/soundfonts/lzdoom.sf2"           "$DOOM_DIR/soundfonts/SC-55.sf2"           "$DOOM_DIR/soundfonts/GeneralUser-GS.sf2"           "$DOOM_DIR/soundfonts/FluidR3_GM.sf2"           "$DOOM_DIR/soundfonts/crispy.sf2"           "$DOOM_DIR"/soundfonts/*.sf2; do
+        for sf_cand in           "$APP_ROOT/engines/lzdoom/lzdoom.sf2"           "$APP_ROOT/engines/lzdoom/soundfonts/lzdoom.sf2"           "$DOOM_DIR/soundfonts/SC-55.sf2"           "$DOOM_DIR/soundfonts/GeneralUser-GS.sf2"           "$DOOM_DIR/soundfonts/FluidR3_GM.sf2"           "$DOOM_DIR/soundfonts/crispy.sf2"           "$DOOM_DIR"/soundfonts/*.sf2; do
           if [ -f "$sf_cand" ]; then AUTO_SF2="$sf_cand"; break; fi
         done
         if [ -n "$AUTO_SF2" ]; then
@@ -732,9 +761,11 @@ else
     update_ini_kv "$LZ_INI" "snd_mididevice" "$LZ_MUSIC_DEVICE"
     update_ini_kv "$LZ_INI" "fluid_patchset" "$LZ_FLUID_PATCHSET"
     update_ini_kv "$LZ_INI" "mus_enabled" "true"
+    update_ini_kv "$LZ_INI" "gl_precache" "true"
   fi
 
-  TARGET_APP="com.lzdoom"
+  TARGET_APP="lzdoom"
+  TARGET_EXEC="$APP_ROOT/engines/lzdoom/lzdoom-main"
 fi
 
 log "Konfiguracja zapisana pomyslnie. Docelowa aplikacja: $TARGET_APP"
@@ -753,9 +784,14 @@ if [ -f /tmp/doom-pad-bridge.pid ]; then
 fi
 killall pad-reader 2>/dev/null
 
-# Real launch
-log "Wywoluje: luna-send com.webos.applicationManager/launch $TARGET_APP"
-luna-send -n 1 luna://com.webos.applicationManager/launch "{\"id\":\"$TARGET_APP\"}" >> "$LOG_FILE" 2>&1
+# Real launch (bundled single-app engine binary)
+log "Uruchamiam wbudowany silnik: $TARGET_EXEC"
+chmod +x "$TARGET_EXEC" 2>/dev/null || true
+if command -v setsid >/dev/null 2>&1; then
+  setsid "$TARGET_EXEC" >> "$LOG_FILE" 2>&1 </dev/null &
+else
+  nohup "$TARGET_EXEC" >> "$LOG_FILE" 2>&1 </dev/null &
+fi
 
 # Auto-return watchdog: wait for game process to start, then when it exits, relaunch DOOM Launcher
 if [ -f /tmp/doom-return-watchdog.pid ]; then
@@ -791,7 +827,7 @@ fi
         fi
       fi
     done
-    echo "[$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)] Watchdog: Gra zakonczona. Automatyczny powrot do DOOM Launcher (com.doom.launcher)..." >> "$LOG_FILE" 2>/dev/null
+    echo "[$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)] Watchdog: Gra zakonczona. Automatyczny powrot do DOOM Launcher (io.github.pajretx.doomlauncher)..." >> "$LOG_FILE" 2>/dev/null
   else
     echo "[$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)] Watchdog: Nie wykryto procesu gry w ciagu 25s. Powrot do launchera..." >> "$LOG_FILE" 2>/dev/null
   fi
@@ -807,12 +843,12 @@ fi
     [ -f "$LZ_CONF_DIR/lzdoom.ini" ] && cp -f "$LZ_CONF_DIR/lzdoom.ini" "$INTERNAL_CONF/lzdoom/" 2>/dev/null
   fi
 
-  luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"com.doom.launcher"}' >> "$LOG_FILE" 2>&1
+  luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"io.github.pajretx.doomlauncher"}' >> "$LOG_FILE" 2>&1
 ) >/dev/null 2>&1 &
 
-# Close launcher after launching game
+# Keep launcher registered in foreground while bundled single-app engine owns the Wayland surface.
+# Do NOT call closeByAppId here, otherwise webOS compositor drops the surface ("No Signal").
 sleep 1
-luna-send -n 1 luna://com.webos.applicationManager/closeByAppId '{"id":"com.doom.launcher"}' >> "$LOG_FILE" 2>&1
 
 echo "{\"returnValue\":true,\"status\":\"launched\",\"targetApp\":\"$TARGET_APP\"}"
 exit 0

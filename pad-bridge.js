@@ -1,15 +1,19 @@
 /*
  * pad-bridge.js - RFC 6455 WebSocket bridge for pad-reader (Node v8.12.0 compatible)
+ * OLED-safe: stops screensaver inhibition and self-exits when no client is connected.
  */
 var http = require('http');
 var crypto = require('crypto');
 var fs = require('fs');
 var spawn = require('child_process').spawn;
+var exec = require('child_process').exec;
+var execFile = require('child_process').execFile;
 var path = require('path');
 
 var PORT = 9933;
 var PID_FILE = '/tmp/doom-pad-bridge.pid';
 var DIR = __dirname;
+var IDLE_EXIT_MS = 15000;
 
 // Kill previous instance if running
 try {
@@ -24,15 +28,22 @@ try { fs.writeFileSync(PID_FILE, String(process.pid)); } catch (e) {}
 
 var clients = [];
 var lastPadState = '{"type":"disconnected"}';
-var shutdownTimer = null;
+var lastClientTime = Date.now();
+var exiting = false;
 
 var readerPath = path.join(DIR, 'pad-reader');
-// ares-install strips the exec bit, so chmod it first and run it via /bin/sh
-var reader = spawn('/bin/sh', ['-c', 'chmod +x "' + readerPath + '" 2>/dev/null; exec "' + readerPath + '"'], { stdio: ['ignore', 'pipe', 'ignore'] });
+try { fs.chmodSync(readerPath, 0o755); } catch (e) {}
+var reader = spawn(readerPath, [], { stdio: ['ignore', 'pipe', 'ignore'] });
 
 function cleanupAndExit() {
-  try { reader.kill('SIGKILL'); } catch (e) {}
+  if (exiting) return;
+  exiting = true;
+  try { reader.kill('SIGTERM'); } catch (e) {}
+  setTimeout(function() {
+    try { reader.kill('SIGKILL'); } catch (e) {}
+  }, 200);
   try { fs.unlinkSync(PID_FILE); } catch (e) {}
+  try { server.close(); } catch (e) {}
   process.exit(0);
 }
 
@@ -101,28 +112,33 @@ server.on('upgrade', function(req, socket) {
   );
 
   clients.push(socket);
+  lastClientTime = Date.now();
   sendWsText(socket, lastPadState);
 
   socket.on('data', function() {
-    exec('luna-send -n 1 -f luna://com.webos.service.tvpower/power/turnOnScreen "{}" 2>/dev/null');
+    lastClientTime = Date.now();
   });
 
   socket.on('close', function() {
     var idx = clients.indexOf(socket);
     if (idx !== -1) clients.splice(idx, 1);
+    if (clients.length === 0) lastClientTime = Date.now();
   });
   socket.on('error', function() {});
 });
 
-// Active root-level screensaver inhibitor daemon
-var exec = require('child_process').exec;
+// OLED-safe: self-exit cleanly if no WebSocket client is connected for IDLE_EXIT_MS.
+// Screensaver inhibition is handled by the web app itself via registerScreenSaverRequest
+// (which webOS automatically revokes when the app closes).
 setInterval(function() {
-  exec('luna-send -n 1 -f luna://com.webos.service.tvpower/power/getPowerState "{}" 2>/dev/null', function(err, stdout) {
-    if (stdout && (stdout.indexOf('Screen Saver') !== -1 || stdout.indexOf('screensaver') !== -1)) {
-      exec('luna-send -n 1 -f luna://com.webos.service.tvpower/power/turnOnScreen "{}" 2>/dev/null');
-    }
-  });
-}, 4000);
+  for (var i = clients.length - 1; i >= 0; i--) {
+    if (clients[i].destroyed) clients.splice(i, 1);
+  }
+  if (clients.length > 0) {
+    lastClientTime = Date.now();
+  } else if (Date.now() - lastClientTime > IDLE_EXIT_MS) {
+    cleanupAndExit();
+  }
+}, 3000);
 
-// Bridge stays alive listening for launcher connections; stopped cleanly by launch.sh on game start
 server.listen(PORT, '127.0.0.1');

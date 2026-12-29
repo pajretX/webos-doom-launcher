@@ -3,16 +3,24 @@
 import sys
 import os
 import json
+import base64
 import subprocess
 import time
 
-ACTION = sys.argv[1] if len(sys.argv) > 1 else "check"
-
 PROTECTED_APPS = {
+    'com.webos.app.home',
     'com.webos.app.fullhome',
+    'com.webos.app.livetv',
     'com.webos.app.inputcommon',
     'com.webos.app.screensaver',
+    'com.webos.app.settings',
+    'com.palm.app.settings',
     'com.webos.app.voice',
+    'com.webos.app.notificationcenter',
+    'com.webos.app.softwareupdate',
+    'com.webos.app.systemui',
+    'org.webosbrew.hbchannel',
+    'io.github.pajretx.doomlauncher',
     'com.doom.launcher',
     'none'
 }
@@ -20,12 +28,19 @@ PROTECTED_APPS = {
 APP_NAMES = {
     'youtube.leanback.v4': 'YouTube',
     'netflix': 'Netflix',
-    'com.webos.app.browser': 'Przegladarka WWW / Web Browser',
+    'amazon': 'Prime Video',
+    'com.webos.app.browser': 'Web Browser',
     'airplay': 'Apple AirPlay',
-    'org.webosbrew.hbchannel': 'Homebrew Channel',
-    'com.lzdoom': 'LZDoom (stary proces)',
-    'org.webosbrew.crispy-doom': 'Crispy Doom (stary proces)'
 }
+
+def _is_protected(app_id):
+    if not app_id or app_id in PROTECTED_APPS:
+        return True
+    if app_id.startswith('com.webos.app.hdmi') or app_id.startswith('com.webos.service'):
+        return True
+    if app_id.startswith('com.webos.app.tv') or app_id.startswith('com.webos.app.home'):
+        return True
+    return False
 
 def get_meminfo():
     avail_mb = 0
@@ -66,9 +81,7 @@ def check_ram():
 
     for app in running:
         app_id = str(app.get('id', ''))
-        if not app_id:
-            continue
-        if app_id in PROTECTED_APPS or app_id.startswith('com.webos.app.hdmi') or app_id.startswith('com.webos.service'):
+        if _is_protected(app_id):
             continue
         pid = str(app.get('processid', ''))
         rss_mb = 0
@@ -84,28 +97,6 @@ def check_ram():
         title = APP_NAMES.get(app_id, app_id)
         apps.append({'id': app_id, 'pid': pid, 'title': title, 'rss_mb': rss_mb})
 
-    # Also check for rogue lzdoom or crispy-doom processes not registered in appManager
-    for comm in ['lzdoom', 'crispy-doom']:
-        try:
-            devnull = open(os.devnull, 'wb')
-            pids = subprocess.check_output(['pidof', comm], stderr=devnull).strip().split()
-            devnull.close()
-            for p in pids:
-                p_str = str(p.decode('utf-8') if hasattr(p, 'decode') else p)
-                if not any(a.get('pid') == p_str for a in apps):
-                    rss = 0
-                    try:
-                        with open('/proc/' + p_str + '/status', 'r') as f:
-                            for line in f:
-                                if line.startswith('VmRSS:'):
-                                    rss = int(line.split()[1]) // 1024
-                                    break
-                    except Exception:
-                        pass
-                    apps.append({'id': comm, 'pid': p_str, 'title': comm + ' (proces w tle)', 'rss_mb': rss})
-        except Exception:
-            pass
-
     total_mb, avail_mb = get_meminfo()
     return {
         'status': 'ok',
@@ -116,39 +107,30 @@ def check_ram():
 
 def clean_ram(target_ids):
     closed = []
+    if not target_ids:
+        total_mb, avail_mb = get_meminfo()
+        return {'status': 'ok', 'closed': [], 'mem_total_mb': total_mb, 'mem_available_mb': avail_mb}
+
     devnull = open(os.devnull, 'wb')
-    for app_id in target_ids:
-        app_id = app_id.strip()
-        if not app_id or app_id in PROTECTED_APPS:
-            continue
-        # Close via luna-send
-        try:
-            subprocess.call(['luna-send', '-n', '1', 'luna://com.webos.applicationManager/closeByAppId', json.dumps({'id': app_id})], stdout=devnull, stderr=devnull)
-            closed.append(app_id)
-        except Exception:
-            pass
-        # Kill if it's a process name
-        try:
-            subprocess.call(['killall', '-9', app_id], stdout=devnull, stderr=devnull)
-        except Exception:
-            pass
-    devnull.close()
+    try:
+        for app_id in target_ids:
+            app_id = str(app_id).strip()
+            if _is_protected(app_id):
+                continue
+            # Polite close via webOS Application Manager only (no killall -9, no drop_caches)
+            try:
+                subprocess.call(
+                    ['luna-send', '-n', '1', 'luna://com.webos.applicationManager/closeByAppId', json.dumps({'id': app_id})],
+                    stdout=devnull, stderr=devnull
+                )
+                closed.append(app_id)
+            except Exception:
+                pass
+    finally:
+        devnull.close()
 
     time.sleep(0.4)
-
-    # Always drop OS caches to reclaim inactive pagecache
-    try:
-        with open('/proc/sys/vm/drop_caches', 'w') as f:
-            f.write('3\n')
-    except Exception:
-        try:
-            subprocess.call(['sh', '-c', 'echo 3 > /proc/sys/vm/drop_caches'])
-        except Exception:
-            pass
-
-    time.sleep(0.1)
     total_mb, avail_mb = get_meminfo()
-
     return {
         'status': 'ok',
         'closed': closed,
@@ -157,10 +139,23 @@ def clean_ram(target_ids):
     }
 
 if __name__ == '__main__':
-    if ACTION == 'clean':
+    action = sys.argv[1] if len(sys.argv) > 1 else "check"
+    if action == '--json-b64' and len(sys.argv) > 2:
+        try:
+            payload = json.loads(base64.b64decode(sys.argv[2]).decode('utf-8'))
+        except Exception as e:
+            print(json.dumps({'status': 'error', 'error': str(e)}))
+            sys.exit(1)
+        act = payload.get('action', 'check')
+        if act == 'clean':
+            targets = payload.get('targets', [])
+            if isinstance(targets, str):
+                targets = [t.strip() for t in targets.split(',') if t.strip()]
+            print(json.dumps(clean_ram(targets)))
+        else:
+            print(json.dumps(check_ram()))
+    elif action == 'clean':
         targets = sys.argv[2].split(',') if len(sys.argv) > 2 else []
-        res = clean_ram(targets)
-        print(json.dumps(res))
+        print(json.dumps(clean_ram(targets)))
     else:
-        res = check_ram()
-        print(json.dumps(res))
+        print(json.dumps(check_ram()))
