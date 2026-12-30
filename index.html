@@ -1393,6 +1393,10 @@
           <span class="text-gray-300 text-sm" data-i18n="ram_modal_avail_lbl">Aktualnie dostępny wolny RAM w systemie:</span>
           <span id="ram-modal-avail-val" class="font-bold text-yellow-400 font-mono text-sm">~390 MB</span>
         </div>
+        <div class="flex justify-between items-center pt-1 border-t border-[#263148]">
+          <span class="text-gray-200 text-sm font-semibold" id="ram-modal-proj-lbl">Szacowany wolny RAM po zamknięciu:</span>
+          <span id="ram-modal-proj-val" class="font-bold text-emerald-400 font-mono text-sm">~390 MB</span>
+        </div>
         <p class="text-gray-300 pt-1 text-xs sm:text-[13px] leading-relaxed" data-i18n="ram_modal_desc">
           Wykryto aplikacje działające w tle. Zamknij je przed uruchomieniem gry, aby uniknąć zacięć lub zamknięcia procesu przez webOS OOM Killer:
         </p>
@@ -3395,6 +3399,41 @@
     var isInitialLoading = true;
     var savedConfig = null;
 
+    function restoreSavedSelections() {
+      if (!savedConfig) return;
+      try {
+        if (savedConfig.iwad) {
+          var iw = document.querySelector('input[name="iwad"][value="' + savedConfig.iwad + '"]');
+          if (iw && !iw.disabled) iw.checked = true;
+        }
+        if (savedConfig.megawad !== undefined) {
+          var mw = document.querySelector('input[name="megawad"][value="' + savedConfig.megawad + '"]');
+          if (mw && !mw.disabled) mw.checked = true;
+        }
+        if (savedConfig.music) {
+          var mu = document.querySelector('input[name="music_source"][value="' + savedConfig.music + '"]');
+          if (mu && !mu.disabled) mu.checked = true;
+        }
+        if (savedConfig.sfx) {
+          var sf = document.querySelector('input[name="sfx_source"][value="' + savedConfig.sfx + '"]');
+          if (sf && !sf.disabled) sf.checked = true;
+        }
+        var modMap = {
+          'mod-voxel': savedConfig.mod_voxel,
+          'mod-brutal': savedConfig.mod_brutal,
+          'mod-smooth': savedConfig.mod_smooth,
+          'mod-dhtp': savedConfig.mod_dhtp
+        };
+        for (var mid in modMap) {
+          if (!modMap.hasOwnProperty(mid)) continue;
+          if (typeof modMap[mid] === 'boolean') {
+            var el = document.getElementById(mid);
+            if (el && !el.disabled) el.checked = modMap[mid];
+          }
+        }
+      } catch (e) {}
+    }
+
     function saveSettings() {
       if (isInitialLoading) return;
       try {
@@ -3433,6 +3472,10 @@
         savedConfig = data;
         localStorage.setItem('doom_launcher_state', JSON.stringify(data));
         localStorage.setItem('doom_launcher_cfg', JSON.stringify(data));
+        localStorage.setItem('doom_mod-voxel', String(!!data.mod_voxel));
+        localStorage.setItem('doom_mod-brutal', String(!!data.mod_brutal));
+        localStorage.setItem('doom_mod-smooth', String(!!data.mod_smooth));
+        localStorage.setItem('doom_mod-dhtp', String(!!data.mod_dhtp));
         if (data.music) localStorage.setItem('doom_music_source', data.music);
         if (data.sfx) localStorage.setItem('doom_sfx_source', data.sfx);
         if (data.lang) localStorage.setItem('doom_launcher_lang', data.lang);
@@ -3576,10 +3619,7 @@
       var iconEl = document.getElementById('global-toast-icon');
       var bottomToast = document.getElementById('launch-toast');
 
-      if (bottomToast) {
-        bottomToast.classList.remove('hidden');
-        bottomToast.textContent = msg;
-      }
+      // Keep #launch-toast strictly for active launch status (do not leak stale notifications into Play button bar)
 
       if (container && msgEl && iconEl) {
         msgEl.textContent = msg;
@@ -3756,7 +3796,7 @@
 
             row.innerHTML = 
               '<div class="flex items-center min-w-0 pr-2">' +
-                '<input type="checkbox" name="kill_app_cb" value="' + app.id + '" ' + (isChecked ? 'checked' : '') + ' class="hidden">' +
+                '<input type="checkbox" name="kill_app_cb" data-rss="' + (Number(app.rss_mb) || 0) + '" value="' + app.id + '" ' + (isChecked ? 'checked' : '') + ' class="hidden">' +
                 '<span class="' + boxClass + '" style="margin-right: 12px; flex-shrink: 0;">' + (isChecked ? '✓' : '') + '</span>' +
                 '<span class="font-bold text-white text-sm truncate">' + (app.title || app.id) + '</span>' +
               '</div>' +
@@ -3774,8 +3814,33 @@
         }
       }
 
+      updateRamProjection();
       if (modal) modal.classList.remove('hidden');
       if (btnClean) btnClean.focus();
+    }
+
+    function updateRamProjection() {
+      var projEl = document.getElementById('ram-modal-proj-val');
+      var projLbl = document.getElementById('ram-modal-proj-lbl');
+      var reqEl = document.getElementById('ram-modal-req-val');
+      var availEl = document.getElementById('ram-modal-avail-val');
+      if (!projEl) return;
+      if (projLbl) {
+        projLbl.textContent = (currentLang === 'pl')
+          ? 'Szacowany wolny RAM po zamknięciu:'
+          : 'Est. free RAM after closing:';
+      }
+      var reqNum = reqEl ? (parseInt((reqEl.textContent || '').replace(/[^0-9]/g, ''), 10) || 0) : 0;
+      var availNum = availEl ? (parseInt((availEl.textContent || '').replace(/[^0-9]/g, ''), 10) || 0) : 0;
+      var addMb = 0;
+      var cbs = document.querySelectorAll('input[name="kill_app_cb"]:checked');
+      for (var i = 0; i < cbs.length; i++) {
+        addMb += parseInt(cbs[i].getAttribute('data-rss') || '0', 10) || 0;
+      }
+      var total = availNum + addMb;
+      var enough = (reqNum === 0 || total >= reqNum);
+      projEl.textContent = '~' + total + ' MB' + (addMb > 0 ? (' (+' + addMb + ' MB)') : '');
+      projEl.className = 'font-bold font-mono text-sm ' + (enough ? 'text-emerald-400' : 'text-amber-400');
     }
 
     function toggleAppCheckbox(row) {
@@ -3795,6 +3860,7 @@
         box.style.marginRight = '12px';
         box.style.flexShrink = '0';
       }
+      updateRamProjection();
     }
 
     function toggleAlwaysClean() {
@@ -3819,10 +3885,11 @@
 
       if (!wasManual) {
         var toast = document.getElementById('launch-toast');
-        if (toast) toast.classList.add('hidden');
+        if (toast) { toast.classList.add('hidden'); toast.textContent = ''; }
         var btn = document.getElementById('launch-btn');
         if (btn) btn.innerHTML = '<span class="mr-2" data-i18n="btn_launch">' + (i18n[currentLang].btn_launch || 'URUCHOM GRĘ') + '</span><span>▶</span>';
         isLaunching = false;
+      window._ignoreEngineShortcutUntil = Date.now() + 3000;
       }
 
       if (lastFocusedBeforeModal && lastFocusedBeforeModal.focus) {
@@ -3918,7 +3985,13 @@
         cmdArgs.splice(1, 0, '--clean-ram', doomShellQuote(cleanTargets));
       }
 
-      var fullCmd = cmdArgs.map(function(a, idx) { return (idx === 0 || /^--[a-z-]+$/.test(a) || /^'.*'$/.test(a)) ? a : doomShellQuote(a); }).join(' ');
+      var fullCmd = cmdArgs.map(function(a, idx) {
+        if (idx === 0 || /^--[a-z-]+$/.test(a)) return a;
+        var raw = String(a === undefined || a === null ? '' : a);
+        if (raw.length >= 2 && raw.charAt(0) === '"' && raw.charAt(raw.length - 1) === '"') raw = raw.slice(1, -1);
+        if (raw.length >= 2 && raw.charAt(0) === "'" && raw.charAt(raw.length - 1) === "'") raw = raw.slice(1, -1);
+        return doomShellQuote(raw);
+      }).join(' ');
       if (typeof PalmServiceBridge !== 'undefined') {
         var bridge = new PalmServiceBridge();
         bridge.onservicecallback = function(msg) { console.log(msg); };
@@ -3934,13 +4007,29 @@
       }
     }
 
+    function resetLaunchUiState() {
+      isLaunching = false;
+      var toast = document.getElementById('launch-toast');
+      if (toast) toast.classList.add('hidden');
+      var btn = document.getElementById('launch-btn');
+      if (btn) {
+        btn.innerHTML = '<span class="mr-2" data-i18n="btn_launch">' +
+          ((typeof currentLang !== 'undefined' && currentLang === 'pl') ? 'URUCHOM GRĘ' : 'LAUNCH GAME') +
+          '</span><span>▶</span>';
+      }
+    }
+
     function triggerLaunch() {
       localStorage.setItem('doom_onboarded', '1');
       if (isLaunching) return;
       isLaunching = true;
+      window._ignoreEngineShortcutUntil = Date.now() + 3000;
 
       var toast = document.getElementById('launch-toast');
-      if (toast) toast.classList.remove('hidden');
+      if (toast) {
+        toast.textContent = (currentLang === 'pl') ? '⏳ Przygotowywanie i uruchamianie gry...' : '⏳ Preparing and launching game...';
+        toast.classList.remove('hidden');
+      }
 
       var btn = document.getElementById('launch-btn');
       if (btn) btn.innerHTML = '<span>⏳ ' + (currentLang === 'pl' ? 'URUCHAMIANIE...' : 'LAUNCHING...') + '</span>';
@@ -4062,7 +4151,7 @@
               return;
             }
 
-            if (apps.length > 0 && (avail < reqRam || apps.some(function(a){ return a.rss_mb >= 90; }))) {
+            if (apps.length > 0 && avail < reqRam) {
               openRamModal(avail, reqRam, apps);
               return;
             }
@@ -4529,6 +4618,7 @@
       renderMegawadSelection();
       renderModsSelection();
       updateAudioAvailability();
+      restoreSavedSelections();
       updateConfig();
       if (typeof loadSavesList === 'function' && !window._savesInitialLoaded) { window._savesInitialLoaded = true; loadSavesList(); }
       isInitialLoading = false;
@@ -4842,8 +4932,15 @@
           var card = document.createElement('label');
           card.tabIndex = 0;
           card.className = 'tv-focus-emerald cursor-pointer bg-[#181e2e] border border-emerald-950/60 p-2 rounded-xl flex items-center justify-between text-[13px]';
-          var savedChecked = localStorage.getItem('doom_' + cd.id) === 'true';
-          if (cd.id === 'mod-voxel' && localStorage.getItem('doom_' + cd.id) === null) savedChecked = true;
+          var cfgKey = cd.id.replace('-', '_');
+          var savedChecked = false;
+          if (savedConfig && typeof savedConfig[cfgKey] === 'boolean') {
+            savedChecked = savedConfig[cfgKey];
+          } else if (localStorage.getItem('doom_' + cd.id) !== null) {
+            savedChecked = (localStorage.getItem('doom_' + cd.id) === 'true');
+          } else if (cd.id === 'mod-voxel' && !savedConfig) {
+            savedChecked = true;
+          }
 
           card.innerHTML =
             '<div class="min-w-0 pr-1 flex-1">' +
@@ -8166,6 +8263,7 @@
             } else if (msg.type === 'scroll') {
               handleScroll(msg.dir);
             } else if (msg.type === 'btn') {
+              if (document.hidden || isLaunching || Date.now() < (window._ignoreEngineShortcutUntil || 0)) return;
               if (isRamModalOpen) {
                 if (msg.btn === 'a') clickFocused();
                 else if (msg.btn === 'b') closeRamModal();
@@ -8182,10 +8280,10 @@
               else if (msg.btn === 'y') triggerLaunch();
               else if (msg.btn === 'lt' || msg.btn === 'lb') { cycleView(-1); }
               else if (msg.btn === 'rt' || msg.btn === 'rb') { cycleView(1); }
-              else if (msg.btn === 'view') { setEngine('lzdoom'); }
-              else if (msg.btn === 'menu') { setEngine('crispy'); }
-              else if (msg.btn === 'l3') { setEngine('lzdoom'); }
-              else if (msg.btn === 'r3') { setEngine('crispy'); }
+              else if (!document.hidden && !isLaunching && Date.now() > (window._ignoreEngineShortcutUntil||0) && msg.btn === 'view') { setEngine('lzdoom'); }
+              else if (!document.hidden && !isLaunching && Date.now() > (window._ignoreEngineShortcutUntil||0) && msg.btn === 'menu') { setEngine('crispy'); }
+              else if (!document.hidden && !isLaunching && Date.now() > (window._ignoreEngineShortcutUntil||0) && msg.btn === 'l3') { setEngine('lzdoom'); }
+              else if (!document.hidden && !isLaunching && Date.now() > (window._ignoreEngineShortcutUntil||0) && msg.btn === 'r3') { setEngine('crispy'); }
               else if (msg.btn === 'xbox') { cycleView(1); }
             }
           } catch (e) {}
@@ -8227,7 +8325,8 @@
       }
       if (gp) {
         if (isRamModalOpen) {
-          if (gp.buttons[0] && gp.buttons[0].pressed && !prevBtn[0]) clickFocused();
+          if (document.hidden || isLaunching || Date.now() < (window._ignoreEngineShortcutUntil || 0)) { requestAnimationFrame(pollGamepadFallback); return; }
+        if (gp.buttons[0] && gp.buttons[0].pressed && !prevBtn[0]) clickFocused();
           if (gp.buttons[1] && gp.buttons[1].pressed && !prevBtn[1]) closeRamModal();
           if (gp.buttons[2] && gp.buttons[2].pressed && !prevBtn[2]) confirmLaunchAnyway();
           if (gp.buttons[3] && gp.buttons[3].pressed && !prevBtn[3]) confirmCleanAndLaunch();
@@ -8252,10 +8351,10 @@
         if (gp.buttons[5] && gp.buttons[5].pressed && !prevBtn[5]) cycleView(1);
         if (gp.buttons[6] && gp.buttons[6].pressed && !prevBtn[6]) cycleView(-1);
         if (gp.buttons[7] && gp.buttons[7].pressed && !prevBtn[7]) cycleView(1);
-        if (gp.buttons[8] && gp.buttons[8].pressed && !prevBtn[8]) setEngine('lzdoom');
-        if (gp.buttons[9] && gp.buttons[9].pressed && !prevBtn[9]) setEngine('crispy');
-        if (gp.buttons[10] && gp.buttons[10].pressed && !prevBtn[10]) setEngine('lzdoom');
-        if (gp.buttons[11] && gp.buttons[11].pressed && !prevBtn[11]) setEngine('crispy');
+        if (!document.hidden && !isLaunching && Date.now() > (window._ignoreEngineShortcutUntil||0) && gp.buttons[8] && gp.buttons[8].pressed && !prevBtn[8]) setEngine('lzdoom');
+        if (!document.hidden && !isLaunching && Date.now() > (window._ignoreEngineShortcutUntil||0) && gp.buttons[9] && gp.buttons[9].pressed && !prevBtn[9]) setEngine('crispy');
+        if (!document.hidden && !isLaunching && Date.now() > (window._ignoreEngineShortcutUntil||0) && gp.buttons[10] && gp.buttons[10].pressed && !prevBtn[10]) setEngine('lzdoom');
+        if (!document.hidden && !isLaunching && Date.now() > (window._ignoreEngineShortcutUntil||0) && gp.buttons[11] && gp.buttons[11].pressed && !prevBtn[11]) setEngine('crispy');
         for (var b = 0; b < gp.buttons.length; b++) prevBtn[b] = gp.buttons[b] && gp.buttons[b].pressed;
 
         var now = Date.now();
@@ -8436,6 +8535,8 @@
         console.error('webOSSystem.activate failed:', err);
       }
       window.focus();
+      try { resetLaunchUiState(); } catch (err) {}
+      try { if (!padWs || padWs.readyState !== 1) connectPadBridge(); } catch (err) {}
       try { refreshStorageStatus(); } catch (err) {}
       try { updateIwadAvailability(); } catch (err) {}
       try { updateAudioAvailability(); } catch (err) {}
@@ -8443,6 +8544,8 @@
 
     document.addEventListener('visibilitychange', function() {
       if (!document.hidden) {
+        try { resetLaunchUiState(); } catch (err) {}
+        try { if (!padWs || padWs.readyState !== 1) connectPadBridge(); } catch (err) {}
         try {
           if (typeof webOSSystem !== 'undefined' && webOSSystem.activate) {
             webOSSystem.activate();

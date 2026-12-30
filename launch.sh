@@ -10,10 +10,12 @@
 DOOM_DIR=""
 if [ -d /media/developer/doom_active ]; then
   DOOM_DIR="/media/developer/doom_active"
-elif [ -d /media/developer/doom_smb/doom ]; then
-  DOOM_DIR="/media/developer/doom_smb/doom"
-elif [ -d /media/developer/doom_smb ]; then
-  DOOM_DIR="/media/developer/doom_smb"
+elif grep -qs " /media/developer/doom_smb " /proc/mounts; then
+  if [ -d /media/developer/doom_smb/DOOM_LG ]; then
+    DOOM_DIR="/media/developer/doom_smb/DOOM_LG"
+  else
+    DOOM_DIR="/media/developer/doom_smb"
+  fi
 else
   for u in /tmp/usb/*/* /media/usb/*/* /media/usb/* /tmp/usb/*; do
     if [ -d "$u/DOOM_LG" ]; then DOOM_DIR="$u/DOOM_LG"; break; fi

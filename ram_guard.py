@@ -129,7 +129,7 @@ def clean_ram(target_ids):
     finally:
         devnull.close()
 
-    time.sleep(0.4)
+    time.sleep(1.0)
     total_mb, avail_mb = get_meminfo()
     return {
         'status': 'ok',

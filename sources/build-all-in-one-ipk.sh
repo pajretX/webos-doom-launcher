@@ -8,7 +8,7 @@
 set -e
 
 APP_ID="io.github.pajretx.doomlauncher"
-VERSION="1.1.0"
+VERSION="1.1.1"
 WORK="/tmp/doom-ares-build"
 STAGE="$WORK/app"
 OUT_DIR="/home/antigravity/doom-build/release"
