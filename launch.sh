@@ -764,6 +764,7 @@ else
     update_ini_kv "$LZ_INI" "fluid_patchset" "$LZ_FLUID_PATCHSET"
     update_ini_kv "$LZ_INI" "mus_enabled" "true"
     update_ini_kv "$LZ_INI" "gl_precache" "true"
+    update_ini_kv "$LZ_INI" "m_cleanscale" "true"
   fi
 
   TARGET_APP="lzdoom"

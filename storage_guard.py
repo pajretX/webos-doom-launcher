@@ -2440,7 +2440,20 @@ def list_saves(filter_engine=None):
                                 if "savepic.png" in namelist:
                                     img_data = z.read("savepic.png")
                                     if img_data:
-                                        screenshot_b64 = "data:image/png;base64," + base64.b64encode(img_data).decode("ascii")
+                                        try:
+                                            import hashlib
+                                            _tdir = os.path.join(APP_DIR, ".save_thumbs")
+                                            if not os.path.isdir(_tdir):
+                                                os.makedirs(_tdir)
+                                                os.chmod(_tdir, 0o755)
+                                            _thash = hashlib.sha1(full_p.encode("utf-8", "ignore")).hexdigest()[:16]
+                                            _tpath = os.path.join(_tdir, _thash + ".png")
+                                            with open(_tpath, "wb") as _tf:
+                                                _tf.write(img_data)
+                                            os.chmod(_tpath, 0o644)
+                                            screenshot_b64 = "file://" + _tpath + "?t=" + str(int(st.st_mtime))
+                                        except Exception:
+                                            screenshot_b64 = None
                         except Exception:
                             pass
 
